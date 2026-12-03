@@ -43,5 +43,5 @@ def motivo_rechazo_autorizacion(autorizacion, ahora):
 
 
 def autorizacion_vigente(autorizacion, ahora):
-    """True si la autorización está activa y dentro de sus fechas en `ahora` (la usa la consulta de autorizaciones)."""
+    """True si la autorización está activa y dentro de sus fechas en `ahora`."""
     return motivo_rechazo_autorizacion(autorizacion, ahora) is None
