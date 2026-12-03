@@ -1,14 +1,19 @@
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from accesos.models import PuntoAcceso
+from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from accesos.reglas import decidir_acceso
 from personas.models import Persona
-from terrenos.models import Terreno
+from terrenos.models import Terreno, TrabajadorTerreno
 from viviendas.models import ParticipacionVivienda, Vivienda
 
 # Contraseña de práctica para todas las cuentas de demostración. Solo para localhost.
 CLAVE_DEMO = 'Demo1234!'
 Rol = ParticipacionVivienda.Rol
+# Historial base con fechas fijas (hora de Chile): repetir el comando no crea intentos nuevos.
+INICIO_HISTORIAL = datetime(2026, 11, 2, 7, 30, tzinfo=ZoneInfo('America/Santiago'))
 
 
 class Command(BaseCommand):
@@ -37,6 +42,8 @@ class Command(BaseCommand):
         pedro = self.persona('PER-004', 'Pedro', 'Lagos', 'pedro@example.com')
         # Persona con cuenta pero sin terrenos ni viviendas: muestra listados vacíos y 403.
         sofia = self.persona('PER-005', 'Sofia', 'Vidal', 'sofia@example.com', self.cuenta('sofia'))
+        # Trabajador sin vivienda: entra por su autorización, no por una participación.
+        tomas = self.persona('PER-006', 'Tomas', 'Muñoz', 'tomas@example.com', self.cuenta('tomas'))
 
         # Ana administra dos terrenos; Diego, uno.
         terrenos = {}
@@ -74,22 +81,58 @@ class Command(BaseCommand):
                 persona=persona, vivienda=viviendas[vivienda], defaults={'rol': rol, 'activa': True},
             )
 
-        # Accesos comunes (sin vivienda) y uno privado de Casa 1.
-        for terreno, nombre, tipo, vivienda in [
-            ('TER-001', 'Porton principal', PuntoAcceso.Tipo.PORTON, None),
-            ('TER-001', 'Puerta peatonal', PuntoAcceso.Tipo.PUERTA, None),
-            ('TER-001', 'Puerta Casa 1', PuntoAcceso.Tipo.PUERTA, viviendas['casa1']),
-            ('TER-003', 'Porton El Bosque', PuntoAcceso.Tipo.PORTON, None),
+        # Accesos comunes (sin vivienda), uno privado de Casa 1 y uno inactivo.
+        puntos = {}
+        for terreno, nombre, tipo, vivienda, activo in [
+            ('TER-001', 'Porton principal', PuntoAcceso.Tipo.PORTON, None, True),
+            ('TER-001', 'Puerta peatonal', PuntoAcceso.Tipo.PUERTA, None, True),
+            ('TER-001', 'Puerta Casa 1', PuntoAcceso.Tipo.PUERTA, viviendas['casa1'], True),
+            ('TER-003', 'Porton El Bosque', PuntoAcceso.Tipo.PORTON, None, True),
+            ('TER-001', 'Porton de servicio', PuntoAcceso.Tipo.PORTON, None, False),
         ]:
-            PuntoAcceso.objects.update_or_create(terreno=terrenos[terreno], nombre=nombre, defaults={
-                'tipo': tipo, 'vivienda': vivienda, 'activo': True,
+            puntos[nombre], _ = PuntoAcceso.objects.update_or_create(
+                terreno=terrenos[terreno], nombre=nombre,
+                defaults={'tipo': tipo, 'vivienda': vivienda, 'activo': activo},
+            )
+
+        TrabajadorTerreno.objects.update_or_create(
+            persona=tomas, terreno=terrenos['TER-001'], defaults={'funcion': 'Conserje', 'activo': True},
+        )
+        # Autorizaciones sin límite de fechas. Diego también está autorizado en el portón
+        # inactivo, para mostrar que ACCESO_INACTIVO gana aunque tenga autorización.
+        for persona, punto in [
+            (diego, 'Porton principal'), (diego, 'Puerta Casa 1'), (diego, 'Porton de servicio'),
+            (tomas, 'Porton principal'),
+        ]:
+            AutorizacionAcceso.objects.update_or_create(persona=persona, punto_acceso=puntos[punto], defaults={
+                'activa': True, 'valida_desde': None, 'valida_hasta': None,
             })
+        # Casos que dependen de NO tener autorización: se garantizan en cada ejecución.
+        AutorizacionAcceso.objects.filter(persona=diego, punto_acceso=puntos['Puerta peatonal']).delete()
+        AutorizacionAcceso.objects.filter(persona=sofia).delete()
+
+        # Historial base: 12 intentos de Diego y 4 de Tomas en TER-001, uno cada 7 horas,
+        # para que el historial de Diego tenga 2 páginas sin cargar las semillas masivas.
+        recorrido = [
+            (diego, 'Porton principal'), (diego, 'Puerta Casa 1'), (diego, 'Puerta peatonal'),
+            (diego, 'Porton de servicio'),
+        ] * 3 + [(tomas, 'Porton principal')] * 3 + [(tomas, 'Puerta peatonal')]
+        for n, (persona, punto) in enumerate(recorrido):
+            self.intento(persona, puntos[punto], INICIO_HISTORIAL + timedelta(hours=7 * n))
 
         if options['verbosity'] == 0:
             return
         for codigo, terreno in terrenos.items():
             self.stdout.write(f'{codigo}: id={terreno.pk}, administrador={terreno.administrador}')
         self.stdout.write(self.style.SUCCESS(
-            f'Datos ficticios listos. Cuentas staff, ana, diego y sofia con clave {CLAVE_DEMO}. '
-            f'Personas: Ana id={ana.pk}, Diego id={diego.pk}, Sofia id={sofia.pk}.'
+            f'Datos ficticios listos. Cuentas staff, ana, diego, sofia y tomas con clave {CLAVE_DEMO}. '
+            f'Personas: Ana id={ana.pk}, Diego id={diego.pk}, Sofia id={sofia.pk}, Tomas id={tomas.pk}.'
         ))
+
+    def intento(self, persona, punto, fecha_hora):
+        """Intento con fecha fija; el resultado sale de la misma regla que usa la API."""
+        resultado, motivo = decidir_acceso(persona, punto, fecha_hora)
+        IntentoAcceso.objects.update_or_create(
+            persona=persona, punto_acceso=punto, fecha_hora=fecha_hora,
+            defaults={'medio': IntentoAcceso.Medio.APP, 'resultado': resultado, 'motivo': motivo},
+        )
