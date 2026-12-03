@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "SmartConnect - Entrega 2 - JWT, maestros y participaciones",
+    "name": "SmartConnect - Clase 4 - JWT, maestros, participaciones e intentos de acceso",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Importar en Apidog como Postman v2.1. Requiere migrate y cargar_demo (clave de las cuentas: Demo1234!). Ejecutar las carpetas en orden: el login guarda access y refresh, y cada petición protegida envía Authorization: Bearer con el token de la cuenta indicada. Si la importación no conserva variables o scripts, copiar los valores de las respuestas como indica README.md."
+    "description": "Importar en Apidog como Postman v2.1. Requiere migrate y cargar_demo o seed_demo (clave de las cuentas: Demo1234!). Ejecutar las carpetas en orden: el login guarda access y refresh, y cada petición protegida envía Authorization: Bearer con el token de la cuenta indicada. Si la importación no conserva variables o scripts, copiar los valores de las respuestas como indica README.md."
   },
   "variable": [
     {
@@ -63,6 +63,30 @@
     },
     {
       "key": "punto_vivienda_id",
+      "value": ""
+    },
+    {
+      "key": "access_tomas",
+      "value": ""
+    },
+    {
+      "key": "punto_principal_id",
+      "value": ""
+    },
+    {
+      "key": "punto_peatonal_id",
+      "value": ""
+    },
+    {
+      "key": "punto_servicio_id",
+      "value": ""
+    },
+    {
+      "key": "intento_diego_id",
+      "value": ""
+    },
+    {
+      "key": "intento_tomas_id",
       "value": ""
     }
   ],
@@ -2506,6 +2530,884 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Estado HTTP 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "9. Intentos de acceso",
+      "description": "POST /api/intentos-acceso/ con {\"acceso\": <id>}. El servidor calcula persona, fecha, resultado y motivo. Un DENEGADO también responde 201: el intento queda en el historial.",
+      "item": [
+        {
+          "name": "68 - Login tomas (guardar access_tomas)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/token/",
+            "description": "Estado esperado: 200. Obtiene el token de la cuenta de demo tomas.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"tomas\",\n  \"password\": \"Demo1234!\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"access_tomas\", pm.response.json().access);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "69 - Ana busca por nombre los puntos de TER-001 (guardar sus ids)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/puntos-acceso/",
+            "description": "Estado esperado: 200. El script busca cada punto por terreno y nombre, no por su posición en la lista."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "var puntos = pm.response.json();",
+                  "function buscarPunto(terreno, nombre) { var p = puntos.find(function (x) { return x.terreno_nombre === terreno && x.nombre === nombre; }); return p ? p.id : \"\"; }",
+                  "pm.test(\"Encuentra los tres puntos\", function () { pm.expect(buscarPunto(\"Conjunto Los Aromos\", \"Porton principal\")).to.be.a(\"number\"); pm.expect(buscarPunto(\"Conjunto Los Aromos\", \"Puerta peatonal\")).to.be.a(\"number\"); pm.expect(buscarPunto(\"Conjunto Los Aromos\", \"Porton de servicio\")).to.be.a(\"number\"); });",
+                  "pm.collectionVariables.set(\"punto_principal_id\", buscarPunto(\"Conjunto Los Aromos\", \"Porton principal\"));",
+                  "pm.collectionVariables.set(\"punto_peatonal_id\", buscarPunto(\"Conjunto Los Aromos\", \"Puerta peatonal\"));",
+                  "pm.collectionVariables.set(\"punto_servicio_id\", buscarPunto(\"Conjunto Los Aromos\", \"Porton de servicio\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "70 - Diego en Porton principal: PERMITIDO",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 201. Diego (residente) tiene autorización vigente en este punto.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = PERMITIDO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"PERMITIDO\"); });",
+                  "pm.test(\"motivo = AUTORIZADO\", function () { pm.expect(pm.response.json().motivo).to.eql(\"AUTORIZADO\"); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"intento_diego_id\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "71 - Diego en Puerta peatonal: DENEGADO sin autorizacion",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 201. Residente sin permiso para este acceso. Se registra el intento denegado.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_peatonal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = SIN_AUTORIZACION\", function () { pm.expect(pm.response.json().motivo).to.eql(\"SIN_AUTORIZACION\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "72 - Tomas (trabajador) en Porton principal: PERMITIDO",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_tomas}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 201. Tomas es conserje de TER-001, no tiene vivienda y está autorizado en este punto.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = PERMITIDO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"PERMITIDO\"); });",
+                  "pm.test(\"motivo = AUTORIZADO\", function () { pm.expect(pm.response.json().motivo).to.eql(\"AUTORIZADO\"); });",
+                  "if (pm.response.code === 201) pm.collectionVariables.set(\"intento_tomas_id\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "73 - Diego en Porton de servicio: DENEGADO acceso inactivo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 201. Diego está autorizado, pero el punto está inactivo: esa regla se revisa primero.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_servicio_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 201\", function () { pm.response.to.have.status(201); });",
+                  "pm.test(\"resultado = DENEGADO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"DENEGADO\"); });",
+                  "pm.test(\"motivo = ACCESO_INACTIVO\", function () { pm.expect(pm.response.json().motivo).to.eql(\"ACCESO_INACTIVO\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "74 - Rechazar intento sin token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 401. Sin Authorization no se registra nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "75 - Rechazar body vacio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 400. Falta \"acceso\". No se registra nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "76 - Rechazar persona en el body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 400. La persona la toma el servidor desde el token. No se registra nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_principal_id}},\n  \"persona\": {{ana_persona_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "77 - Rechazar resultado en el body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 400. El resultado lo calcula el servidor. No se registra nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_principal_id}},\n  \"resultado\": \"PERMITIDO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "78 - Rechazar acceso inexistente",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 404. El punto no existe. No se registra nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": 999999\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 404\", function () { pm.response.to.have.status(404); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "79 - Rechazar staff sin persona",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 403. El intento se guarda a nombre de una persona: la cuenta staff no tiene. No se registra nada.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"acceso\": {{punto_principal_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "10. Historial",
+      "description": "GET /api/intentos-acceso/: alcance antes de los filtros, orden por fecha descendente y páginas de 10.",
+      "item": [
+        {
+          "name": "80 - Diego ve solo sus intentos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 200. Sus intentos y los de TER-003, que administra (allí nadie más tiene intentos). No ve los de otros residentes de Casa 1 aunque es PROPIETARIO_ADMIN."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Todos son de Diego\", function () { var id = Number(pm.collectionVariables.get(\"diego_persona_id\")); pm.expect(pm.response.json().results.every(function (i) { return i.persona === id; })).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "81 - Diego filtra por la persona de Ana: lista vacia",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/?persona={{ana_persona_id}}",
+            "description": "Estado esperado: 200. Los filtros no amplían el alcance: no muestra intentos ajenos."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"count = 0\", function () { pm.expect(pm.response.json().count).to.eql(0); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "82 - Ana ve los denegados de sus terrenos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/?resultado=denegado",
+            "description": "Estado esperado: 200. Ana administra TER-001 y TER-002. resultado no distingue mayúsculas."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Solo DENEGADO\", function () { pm.expect(pm.response.json().results.every(function (i) { return i.resultado === \"DENEGADO\"; })).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "83 - Ana filtra por acceso",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/?acceso={{punto_principal_id}}",
+            "description": "Estado esperado: 200. Solo intentos del Porton principal de TER-001."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Solo ese acceso\", function () { var id = Number(pm.collectionVariables.get(\"punto_principal_id\")); pm.expect(pm.response.json().results.every(function (i) { return i.acceso === id; })).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "84 - Ana filtra por rango de fechas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/?fecha_desde=2026-11-02&fecha_hasta=2026-11-03",
+            "description": "Estado esperado: 200. Días completos en hora de Chile: del 2 de noviembre a las 00:00 al 3 de noviembre a las 23:59."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Fechas dentro del rango\", function () { pm.expect(pm.response.json().results.every(function (i) { var d = new Date(i.fecha_hora); return d >= new Date(\"2026-11-02T00:00:00-03:00\") && d < new Date(\"2026-11-04T00:00:00-03:00\"); })).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "85 - Historial de Diego, pagina 1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/?page=1",
+            "description": "Estado esperado: 200. 10 resultados, con count, next y previous."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Página de 10 con siguiente\", function () { var r = pm.response.json(); pm.expect(r.results.length).to.eql(10); pm.expect(r.next).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "86 - Historial de Diego, pagina 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/?page=2",
+            "description": "Estado esperado: 200. El resto de los intentos, con enlace a la página anterior."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Página 2 con anterior\", function () { var r = pm.response.json(); pm.expect(r.results.length).to.be.above(0); pm.expect(r.previous).to.be.a(\"string\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "87 - Diego ve el detalle de su intento",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/{{intento_diego_id}}/",
+            "description": "Estado esperado: 200. Intento propio."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"resultado = PERMITIDO\", function () { pm.expect(pm.response.json().resultado).to.eql(\"PERMITIDO\"); });",
+                  "pm.test(\"motivo = AUTORIZADO\", function () { pm.expect(pm.response.json().motivo).to.eql(\"AUTORIZADO\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "88 - Rechazar detalle de un intento ajeno",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/{{intento_tomas_id}}/",
+            "description": "Estado esperado: 403. El intento es de Tomas en TER-001, que Diego no administra."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "89 - Rechazar PUT en el historial",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/{{intento_diego_id}}/",
+            "description": "Estado esperado: 405. El historial no se edita.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resultado\": \"DENEGADO\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 405\", function () { pm.response.to.have.status(405); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "90 - Rechazar DELETE en el historial",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/{{intento_diego_id}}/",
+            "description": "Estado esperado: 405. El historial no se elimina."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 405\", function () { pm.response.to.have.status(405); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "91 - Rechazar historial sin token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 401. Sin Authorization."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 401\", function () { pm.response.to.have.status(401); });"
                 ]
               }
             }

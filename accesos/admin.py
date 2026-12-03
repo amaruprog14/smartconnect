@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from .models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
 
 @admin.register(PuntoAcceso)
 class PuntoAccesoAdmin(admin.ModelAdmin):
@@ -12,6 +12,13 @@ class AutorizacionAccesoAdmin(admin.ModelAdmin):
     list_display = ['persona', 'punto_acceso', 'activa', 'valida_desde', 'valida_hasta']
     list_filter = ['activa', 'punto_acceso__terreno']
     search_fields = ['persona__nombres', 'persona__apellidos', 'punto_acceso__nombre']
+
+
+@admin.register(Credencial)
+class CredencialAdmin(admin.ModelAdmin):
+    list_display = ['uid', 'persona', 'estado']
+    list_filter = ['estado']
+    search_fields = ['uid', 'persona__nombres', 'persona__apellidos']
 
 
 @admin.register(IntentoAcceso)

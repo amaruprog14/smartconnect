@@ -3,7 +3,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
-from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
 from accesos.reglas import decidir_acceso
 from config.pruebas import cliente, crear_escenario, ids
 from personas.models import Persona
@@ -109,6 +109,13 @@ class HistorialProtegidoTests(APITestCase):
         self.assertFalse(AutorizacionAcceso.objects.exists())
         self.assertEqual(self.staff.delete(f'/api/personas/{self.e.carla.pk}/').status_code, 204)
         self.assertFalse(TrabajadorTerreno.objects.exists())
+
+    def test_persona_con_credencial_responde_409(self):
+        Credencial.objects.create(uid='RFID-9999', persona=self.e.carla)
+        response = self.staff.delete(f'/api/personas/{self.e.carla.pk}/')
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('credenciales', response.data['detail'])
+        self.assertTrue(Persona.objects.filter(pk=self.e.carla.pk).exists())
 
     def test_terreno_con_trabajadores_responde_409(self):
         TrabajadorTerreno.objects.create(persona=self.e.carla, terreno=self.e.t2, funcion='Conserje')

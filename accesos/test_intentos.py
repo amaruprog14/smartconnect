@@ -2,7 +2,7 @@
 from datetime import timedelta
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
-from accesos.models import IntentoAcceso
+from accesos.models import Credencial, IntentoAcceso
 from config.pruebas import agregar_control_accesos, cliente, crear_escenario
 
 URL = '/api/intentos-acceso/'
@@ -33,6 +33,10 @@ class RegistrarIntentoTests(APITestCase):
              'persona': persona.pk, 'persona_nombre': str(persona), 'resultado': resultado, 'motivo': motivo},
         )
         self.assertIn('fecha_hora', datos)
+        # Por APP: medio APP y sin credencial ni campos RFID.
+        self.assertEqual((datos['medio'], datos['credencial']), ('APP', None))
+        self.assertEqual((intento.credencial, intento.uid_recibido, intento.estado_dispositivo,
+                          intento.contexto_proximidad), (None, None, None, None))
 
     def assertSinCambios(self, response, codigo):
         self.assertEqual(response.status_code, codigo, getattr(response, 'data', None))
@@ -82,8 +86,11 @@ class RegistrarIntentoTests(APITestCase):
 
     def test_campos_calculados_por_el_servidor_responden_400(self):
         diego = cliente(self.e.u_diego)
+        credencial = Credencial.objects.create(uid='RFID-TEST', persona=self.e.diego)
         for extra in ({'persona': self.e.ana.pk}, {'resultado': 'PERMITIDO'}, {'motivo': 'AUTORIZADO'},
-                      {'fecha_hora': '2026-01-01T00:00:00Z'}, {'medio': 'APP'}):
+                      {'fecha_hora': '2026-01-01T00:00:00Z'}, {'medio': 'APP'}, {'medio': 'RFID'},
+                      {'credencial': credencial.pk}, {'uid_recibido': 'RFID-TEST'},
+                      {'estado_dispositivo': 'ABIERTO'}, {'contexto_proximidad': 'cerca'}):
             response = diego.post(URL, {'acceso': self.e.p4.pk, **extra}, format='json')
             self.assertSinCambios(response, 400)
             self.assertIn('Estos campos los calcula el servidor', response.data['detail'])
