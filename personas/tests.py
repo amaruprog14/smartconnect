@@ -18,8 +18,11 @@ HASHER_RAPIDO = ['django.contrib.auth.hashers.MD5PasswordHasher']
 COLECCION = Path(__file__).resolve().parent.parent / 'apidog' / 'SmartConnect.postman_collection.json'
 ESPERADO = re.compile(r'Esperado: (\d{3})\.', re.IGNORECASE)
 VARIABLE = re.compile(r'\{\{(\w+)\}\}')
-# Única forma de script que usa la colección para guardar valores de la respuesta.
+# Formas de script que usa la colección: guardar un valor de la respuesta, buscar un punto
+# por terreno y nombre, y comprobar un campo de la respuesta.
 GUARDAR = re.compile(r'pm\.collectionVariables\.set\("(\w+)", pm\.response\.json\(\)((?:\.\w+|\[\d+\])*)\)')
+BUSCAR_PUNTO = re.compile(r'pm\.collectionVariables\.set\("(\w+)", buscarPunto\("([^"]+)", "([^"]+)"\)\)')
+AFIRMAR = re.compile(r'pm\.expect\(pm\.response\.json\(\)((?:\.\w+|\[\d+\])*)\)\.to\.eql\((.+?)\); \}\);')
 
 
 def peticiones(items):
@@ -39,7 +42,9 @@ def extraer(datos, ruta):
 
 
 def conteos():
-    modelos = [get_user_model(), Persona, Terreno, Vivienda, ParticipacionVivienda, PuntoAcceso]
+    """Conteos que la colección deja como los encontró. IntentoAcceso va aparte: el historial solo crece."""
+    modelos = [get_user_model(), Persona, Terreno, Vivienda, ParticipacionVivienda, PuntoAcceso, TrabajadorTerreno,
+               AutorizacionAcceso]
     return {modelo.__name__: modelo.objects.count() for modelo in modelos}
 
 
@@ -49,6 +54,7 @@ class ColeccionApidogTests(APITestCase):
         """Ejecuta en orden todas las peticiones que se importan en Apidog, con login JWT real."""
         call_command('cargar_demo', verbosity=0)
         inicial = conteos()
+        intentos_iniciales = IntentoAcceso.objects.count()
         coleccion = json.loads(COLECCION.read_text(encoding='utf-8'))
         variables = {v['key']: v['value'] for v in coleccion['variable']}
 
@@ -73,20 +79,31 @@ class ColeccionApidogTests(APITestCase):
                 if header['key'] == 'Authorization':
                     extra['HTTP_AUTHORIZATION'] = reemplazar(header['value'])
             antes = conteos()
+            intentos_antes = IntentoAcceso.objects.count()
             response = getattr(self.client, req['method'].lower())(
                 url, json.loads(raw) if raw else None, format='json', **extra,
             )
             self.assertEqual(response.status_code, esperado, (item['name'], getattr(response, 'data', None)))
+            # El historial nunca disminuye, y un rechazo no lo modifica.
+            self.assertGreaterEqual(IntentoAcceso.objects.count(), intentos_antes, item['name'])
             if esperado >= 400:
                 self.assertEqual(conteos(), antes, f'{item["name"]}: un rechazo modificó la BD')
+                self.assertEqual(IntentoAcceso.objects.count(), intentos_antes, item['name'])
             for linea in item['event'][0]['script']['exec']:
                 for variable, ruta in GUARDAR.findall(linea):
                     variables[variable] = extraer(response.data, ruta)
+                for variable, terreno, nombre in BUSCAR_PUNTO.findall(linea):
+                    variables[variable] = next(p['id'] for p in response.data
+                                               if (p['terreno_nombre'], p['nombre']) == (terreno, nombre))
+                for ruta, valor in AFIRMAR.findall(linea):
+                    self.assertEqual(extraer(response.data, ruta), json.loads(valor), (item['name'], ruta))
             self.comprobar(item['name'][:2], response, variables)
 
-        self.assertEqual(total, 67)
-        # La colección limpia lo que crea: quedan exactamente los datos de cargar_demo.
+        self.assertEqual(total, 91)
+        # La colección limpia lo que crea: quedan exactamente los datos de cargar_demo. Solo el
+        # historial crece, con los 4 intentos que registra la carpeta 9.
         self.assertEqual(conteos(), inicial)
+        self.assertEqual(IntentoAcceso.objects.count(), intentos_iniciales + 4)
         self.assertFalse(Persona.objects.filter(codigo='PER-PRUEBA').exists())
 
     def comprobar(self, numero, response, v):
@@ -151,6 +168,49 @@ class ColeccionApidogTests(APITestCase):
         elif numero == '59':
             # CASCADE: no quedan participaciones de la persona de prueba.
             self.assertFalse(ParticipacionVivienda.objects.filter(persona_id=v['persona_id']).exists())
+        elif numero == '69':
+            for variable, nombre in [('punto_principal_id', 'Porton principal'),
+                                     ('punto_peatonal_id', 'Puerta peatonal'),
+                                     ('punto_servicio_id', 'Porton de servicio')]:
+                self.assertEqual(PuntoAcceso.objects.get(pk=v[variable]).nombre, nombre)
+        elif numero in ('70', '71', '72', '73'):
+            # Lo guardado coincide con la respuesta y con quien hizo la petición.
+            intento = IntentoAcceso.objects.get(pk=datos['id'])
+            persona = 'tomas' if numero == '72' else 'diego'
+            self.assertEqual(
+                (intento.persona.usuario.username, intento.punto_acceso_id, intento.resultado, intento.motivo),
+                (persona, datos['acceso'], datos['resultado'], datos['motivo']),
+            )
+        elif numero in ('76', '77'):
+            self.assertIn('Estos campos los calcula el servidor', datos['detail'])
+        elif numero == '80':
+            propios = IntentoAcceso.objects.filter(persona_id=v['diego_persona_id']).count()
+            self.assertEqual(datos['count'], propios)
+            self.assertTrue(all(i['persona'] == v['diego_persona_id'] for i in datos['results']))
+        elif numero == '81':
+            self.assertEqual((datos['count'], datos['results']), (0, []))
+        elif numero == '82':
+            ana = Persona.objects.get(pk=v['ana_persona_id'])
+            esperados = IntentoAcceso.objects.filter(punto_acceso__terreno__administrador=ana, resultado='DENEGADO')
+            self.assertEqual(datos['count'], esperados.count())
+            self.assertGreater(datos['count'], 0)
+            self.assertTrue(all(i['resultado'] == 'DENEGADO' for i in datos['results']))
+        elif numero == '83':
+            self.assertGreater(datos['count'], 0)
+            self.assertTrue(all(i['acceso'] == v['punto_principal_id'] for i in datos['results']))
+        elif numero == '84':
+            # Historial base de cargar_demo: 6 intentos entre el 2 y el 3 de noviembre (hora de Chile).
+            self.assertEqual(datos['count'], 6)
+        elif numero == '85':
+            self.assertEqual(len(datos['results']), 10)
+            self.assertGreater(datos['count'], 10)
+            self.assertIsNotNone(datos['next'])
+        elif numero == '86':
+            self.assertEqual(len(datos['results']), min(10, datos['count'] - 10))
+            self.assertIsNotNone(datos['previous'])
+        elif numero in ('89', '90'):
+            intento = IntentoAcceso.objects.get(pk=v['intento_diego_id'])
+            self.assertEqual((intento.resultado, intento.motivo), ('PERMITIDO', 'AUTORIZADO'))
 
 
 @override_settings(PASSWORD_HASHERS=HASHER_RAPIDO)
