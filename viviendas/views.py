@@ -4,6 +4,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
+from config.filtros import entero_param
 from config.mixins import EliminacionProtegidaMixin
 from config.permissions import (
     ParticipacionPermission, ViviendaPermission, exigir_administracion_terreno, filtrar_viviendas,
@@ -27,11 +28,12 @@ class ViviendaViewSet(EliminacionProtegidaMixin, ModelViewSet):
         queryset = filtrar_viviendas(queryset, self.request.user)
         # Filtros opcionales, aplicados sobre lo que el usuario ya puede ver:
         # ?terreno=<id> y ?identificador=<texto> (coincidencia exacta).
-        terreno = self.request.query_params.get('terreno')
+        errores = {}
+        terreno = entero_param(self.request.query_params, 'terreno', errores)
+        if errores:
+            raise ValidationError(errores)
         if terreno is not None:
-            if not terreno.isdigit():
-                raise ValidationError({'terreno': 'Debe ser el id numérico de un terreno.'})
-            queryset = queryset.filter(terreno_id=int(terreno))
+            queryset = queryset.filter(terreno_id=terreno)
         identificador = self.request.query_params.get('identificador')
         if identificador is not None:
             queryset = queryset.filter(identificador=identificador)
