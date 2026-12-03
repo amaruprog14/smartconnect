@@ -9,6 +9,7 @@ from config.mixins import EliminacionProtegidaMixin
 from config.permissions import (
     ParticipacionPermission, ViviendaPermission, exigir_administracion_terreno, filtrar_viviendas,
 )
+from config.paginacion import PaginacionOpcional
 from .models import ParticipacionVivienda, Vivienda
 from .serializers import ParticipacionViviendaSerializer, ViviendaSerializer
 
@@ -37,6 +38,7 @@ class ViviendaViewSet(EliminacionProtegidaMixin, ModelViewSet):
     queryset = Vivienda.objects.select_related('terreno').order_by('id')
     serializer_class = ViviendaSerializer
     permission_classes = [IsAuthenticated, ViviendaPermission]
+    pagination_class = PaginacionOpcional  # Solo pagina si viene ?page= (formato de la entrega 2).
     mensaje_protegido = (
         'Esta vivienda tiene puntos de acceso o participaciones. Elimínalos antes de eliminar la vivienda.'
     )
@@ -86,6 +88,10 @@ class ViviendaViewSet(EliminacionProtegidaMixin, ModelViewSet):
         if request.method == 'GET':
             participaciones = filtrar_participaciones(vivienda.participaciones.select_related('persona'),
                                                       request.query_params)
+            # Es un @action: hay que paginar a mano. Sin ?page= responde la lista de siempre.
+            pagina = self.paginate_queryset(participaciones)
+            if pagina is not None:
+                return self.get_paginated_response(self.get_serializer(pagina, many=True).data)
             return Response(self.get_serializer(participaciones, many=True).data)
         serializer = ParticipacionViviendaSerializer(
             data=request.data, context={**self.get_serializer_context(), 'vivienda': vivienda},

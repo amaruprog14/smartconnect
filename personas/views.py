@@ -6,6 +6,7 @@ from accesos.models import Credencial, IntentoAcceso
 from config.filtros import booleano_param, texto_param
 from config.mixins import Conflicto, EliminacionProtegidaMixin, protegido_por
 from config.permissions import PersonaPermission, filtrar_personas
+from config.paginacion import PaginacionOpcional
 from viviendas.models import ParticipacionVivienda
 from .models import Persona
 from .serializers import PersonaSerializer
@@ -14,6 +15,7 @@ class PersonaViewSet(EliminacionProtegidaMixin, ModelViewSet):
     queryset = Persona.objects.order_by('id')
     serializer_class = PersonaSerializer
     permission_classes = [IsAuthenticated, PersonaPermission]
+    pagination_class = PaginacionOpcional  # Solo pagina si viene ?page= (formato de la entrega 2).
     # PROTECT impide dejar un terreno sin administrador y perder el historial de accesos.
     mensaje_protegido = 'Esta persona administra terrenos. Reasigna sus terrenos antes de eliminarla.'
 

@@ -6,6 +6,7 @@ from config.mixins import EliminacionProtegidaMixin
 from config.permissions import (
     TerrenoPermission, TrabajadorTerrenoPermission, filtrar_terrenos, filtrar_trabajadores,
 )
+from config.paginacion import PaginacionOpcional
 from .models import Terreno, TrabajadorTerreno
 from .serializers import TerrenoSerializer, TrabajadorTerrenoSerializer
 
@@ -13,6 +14,7 @@ class TerrenoViewSet(EliminacionProtegidaMixin, ModelViewSet):
     queryset = Terreno.objects.select_related('administrador').order_by('id')
     serializer_class = TerrenoSerializer
     permission_classes = [IsAuthenticated, TerrenoPermission]
+    pagination_class = PaginacionOpcional  # Solo pagina si viene ?page= (formato de la entrega 2).
     mensaje_protegido = (
         'Este terreno tiene viviendas, puntos de acceso o trabajadores. Elimínalos antes de eliminar el terreno.'
     )
@@ -56,6 +58,7 @@ class TrabajadorTerrenoViewSet(ReadOnlyModelViewSet):
     queryset = TrabajadorTerreno.objects.select_related('persona', 'terreno').order_by('id')
     serializer_class = TrabajadorTerrenoSerializer
     permission_classes = [IsAuthenticated, TrabajadorTerrenoPermission]
+    pagination_class = PaginacionOpcional  # Solo pagina si viene ?page= (formato de la entrega 2).
 
     def get_queryset(self):
         queryset = super().get_queryset()
