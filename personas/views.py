@@ -1,7 +1,9 @@
-from django.db.models import Exists, OuterRef
+from django.db.models import Exists, OuterRef, Q
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
 from accesos.models import Credencial, IntentoAcceso
+from config.filtros import booleano_param, texto_param
 from config.mixins import Conflicto, EliminacionProtegidaMixin, protegido_por
 from config.permissions import PersonaPermission, filtrar_personas
 from viviendas.models import ParticipacionVivienda
@@ -18,7 +20,26 @@ class PersonaViewSet(EliminacionProtegidaMixin, ModelViewSet):
     def get_queryset(self):
         # Solo se filtra el listado. En detalle se busca entre todos para responder 403, no 404.
         queryset = super().get_queryset()
-        return filtrar_personas(queryset, self.request.user) if self.action == 'list' else queryset
+        if self.action != 'list':
+            return queryset
+        # Primero el alcance y después los filtros: un filtro nunca amplía lo visible.
+        queryset = filtrar_personas(queryset, self.request.user)
+        params, errores = self.request.query_params, {}
+        codigo = texto_param(params, 'codigo', errores)
+        email = texto_param(params, 'email', errores, largo_maximo=254)
+        nombre = texto_param(params, 'nombre', errores)
+        con_cuenta = booleano_param(params, 'con_cuenta', errores)
+        if errores:
+            raise ValidationError(errores)
+        if codigo is not None:
+            queryset = queryset.filter(codigo=codigo)
+        if email is not None:
+            queryset = queryset.filter(email__iexact=email)
+        if nombre is not None:
+            queryset = queryset.filter(Q(nombres__icontains=nombre) | Q(apellidos__icontains=nombre))
+        if con_cuenta is not None:
+            queryset = queryset.filter(usuario__isnull=not con_cuenta)
+        return queryset
 
     def mensaje_proteccion(self, error):
         if protegido_por(error, IntentoAcceso):

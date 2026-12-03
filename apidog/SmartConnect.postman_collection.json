@@ -3848,6 +3848,342 @@
           ]
         }
       ]
+    },
+    {
+      "name": "12. Filtros de listados",
+      "description": "Todos los listados aceptan filtros por query param, después del alcance. Un valor inválido responde 400 y nombra el campo.",
+      "item": [
+        {
+          "name": "106 - Staff filtra personas por nombre",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/personas/?nombre=diego",
+            "description": "Estado esperado: 200. nombre busca en nombres o apellidos, sin distinguir mayúsculas."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"0].codigo = PER-002\", function () { pm.expect(pm.response.json()[0].codigo).to.eql(\"PER-002\"); });",
+                  "pm.test(\"Una persona\", function () { pm.expect(pm.response.json().length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "107 - Diego filtra personas por Ana: lista vacia",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/personas/?nombre=Ana",
+            "description": "Estado esperado: 200. Diego solo ve su propia persona: el filtro no amplía el alcance."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Lista vacía\", function () { pm.expect(pm.response.json()).to.eql([]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "108 - Rechazar con_cuenta invalido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/personas/?con_cuenta=si",
+            "description": "Estado esperado: 400. con_cuenta solo acepta true o false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "109 - Staff filtra terrenos por administradora Ana",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/terrenos/?administrador={{ana_persona_id}}",
+            "description": "Estado esperado: 200. Ana administra TER-001 y TER-002."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"TER-001 y TER-002\", function () { pm.expect(pm.response.json().map(function (t) { return t.codigo; })).to.eql([\"TER-001\", \"TER-002\"]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "110 - Rechazar administrador no numerico",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/terrenos/?administrador=ana",
+            "description": "Estado esperado: 400. administrador debe ser un id numérico."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "111 - Diego filtra participaciones de Casa 1 por rol",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/viviendas/{{vivienda_demo_id}}/participaciones/?rol=propietario_admin",
+            "description": "Estado esperado: 200. rol no distingue mayúsculas: solo Diego es PROPIETARIO_ADMIN de Casa 1."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"0].persona_nombre = Diego Soto\", function () { pm.expect(pm.response.json()[0].persona_nombre).to.eql(\"Diego Soto\"); });",
+                  "pm.test(\"Una participación\", function () { pm.expect(pm.response.json().length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "112 - Rechazar rol inexistente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/viviendas/{{vivienda_demo_id}}/participaciones/?rol=VECINO",
+            "description": "Estado esperado: 400. rol debe ser PROPIETARIO_ADMIN, PROPIETARIO, ARRENDATARIO o CONVIVIENTE."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "113 - Ana filtra puntos inactivos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/puntos-acceso/?activo=false",
+            "description": "Estado esperado: 200. En sus terrenos solo el Porton de servicio está inactivo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"0].nombre = Porton de servicio\", function () { pm.expect(pm.response.json()[0].nombre).to.eql(\"Porton de servicio\"); });",
+                  "pm.test(\"Un punto\", function () { pm.expect(pm.response.json().length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "114 - Ana filtra portones comunes activos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/puntos-acceso/?comun=true&tipo=porton&activo=true",
+            "description": "Estado esperado: 200. Filtros combinados: solo el Porton principal."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"0].nombre = Porton principal\", function () { pm.expect(pm.response.json()[0].nombre).to.eql(\"Porton principal\"); });",
+                  "pm.test(\"Un punto\", function () { pm.expect(pm.response.json().length).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "115 - Sofia filtra puntos por nombre: lista vacia",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_sofia}}"
+              }
+            ],
+            "url": "{{base_url}}/api/puntos-acceso/?nombre=porton",
+            "description": "Estado esperado: 200. Sofia no administra terrenos: el filtro no amplía el alcance."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Lista vacía\", function () { pm.expect(pm.response.json()).to.eql([]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "116 - Rechazar tipo inexistente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/puntos-acceso/?tipo=VENTANA",
+            "description": "Estado esperado: 400. tipo debe ser PUERTA o PORTON."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

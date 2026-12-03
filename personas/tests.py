@@ -35,9 +35,12 @@ def peticiones(items):
 
 
 def extraer(datos, ruta):
-    """Aplica una ruta como .access o [0].id sobre el JSON de la respuesta."""
+    """Aplica una ruta como .access, [0].id o .length (largo de una lista, como en JS) sobre el JSON."""
     for clave, indice in re.findall(r'\.(\w+)|\[(\d+)\]', ruta):
-        datos = datos[clave] if clave else datos[int(indice)]
+        if clave == 'length' and isinstance(datos, list):
+            datos = len(datos)
+        else:
+            datos = datos[clave] if clave else datos[int(indice)]
     return datos
 
 
@@ -99,7 +102,7 @@ class ColeccionApidogTests(APITestCase):
                     self.assertEqual(extraer(response.data, ruta), json.loads(valor), (item['name'], ruta))
             self.comprobar(item['name'].split(' - ')[0], response, variables)
 
-        self.assertEqual(total, 105)
+        self.assertEqual(total, 116)
         # La colección limpia lo que crea: quedan exactamente los datos de cargar_demo. Solo el
         # historial crece, con los 4 intentos que registra la carpeta 9.
         self.assertEqual(conteos(), inicial)
@@ -228,6 +231,14 @@ class ColeccionApidogTests(APITestCase):
             self.assertEqual(len(datos), Credencial.objects.filter(estado='ACTIVA').count())
         elif numero in ('103', '104'):
             self.assertTrue(Credencial.objects.filter(pk=v['credencial_diego_id'], uid='RFID-0002').exists())
+        elif numero in ('107', '115'):
+            self.assertEqual(datos, [])  # Los filtros no amplían el alcance.
+        elif numero == '109':
+            self.assertEqual([t['codigo'] for t in datos], ['TER-001', 'TER-002'])
+        elif numero in ('108', '110', '112', '116'):
+            self.assertEqual(len(datos), 1, datos)  # El 400 nombra el campo inválido.
+        elif numero == '111':
+            self.assertEqual([(p['persona'], p['rol']) for p in datos], [(v['diego_persona_id'], 'PROPIETARIO_ADMIN')])
 
 
 @override_settings(PASSWORD_HASHERS=HASHER_RAPIDO)

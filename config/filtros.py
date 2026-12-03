@@ -37,3 +37,18 @@ def opcion_param(params, nombre, opciones, errores):
         errores[nombre] = f'Usa uno de: {", ".join(opciones)}.'
         return None
     return por_texto[valor.upper()]
+
+
+def texto_param(params, nombre, errores, largo_maximo=100):
+    """Devuelve el texto de ?nombre= sin espacios en los extremos, None si no viene, o anota el error."""
+    valor = params.get(nombre)
+    if valor is None:
+        return None
+    valor = valor.strip()
+    if not valor:
+        errores[nombre] = 'No puede estar vacío.'
+        return None
+    if len(valor) > largo_maximo:
+        errores[nombre] = f'Usa como máximo {largo_maximo} caracteres.'
+        return None
+    return valor

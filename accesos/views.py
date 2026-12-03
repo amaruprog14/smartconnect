@@ -5,7 +5,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
 from rest_framework.viewsets import GenericViewSet, ModelViewSet, ReadOnlyModelViewSet
-from config.filtros import booleano_param, entero_param, opcion_param
+from config.filtros import booleano_param, entero_param, opcion_param, texto_param
 from config.mixins import EliminacionProtegidaMixin
 from config.permissions import (
     AutorizacionAccesoPermission, CredencialPermission, IntentoAccesoPermission, PuntoAccesoPermission,
@@ -41,7 +41,33 @@ class PuntoAccesoViewSet(EliminacionProtegidaMixin, ModelViewSet):
     def get_queryset(self):
         # Solo se filtra el listado. En detalle se busca entre todos para responder 403, no 404.
         queryset = super().get_queryset()
-        return filtrar_puntos_acceso(queryset, self.request.user) if self.action == 'list' else queryset
+        if self.action != 'list':
+            return queryset
+        # Primero el alcance y después los filtros: un filtro nunca amplía lo visible.
+        queryset = filtrar_puntos_acceso(queryset, self.request.user)
+        params, errores = self.request.query_params, {}
+        terreno = entero_param(params, 'terreno', errores)
+        vivienda = entero_param(params, 'vivienda', errores)
+        comun = booleano_param(params, 'comun', errores)
+        tipo = opcion_param(params, 'tipo', PuntoAcceso.Tipo.values, errores)
+        activo = booleano_param(params, 'activo', errores)
+        nombre = texto_param(params, 'nombre', errores)
+        if errores:
+            raise ValidationError(errores)
+        if terreno is not None:
+            queryset = queryset.filter(terreno_id=terreno)
+        if vivienda is not None:
+            queryset = queryset.filter(vivienda_id=vivienda)
+        if comun is not None:
+            # Un punto común no tiene vivienda.
+            queryset = queryset.filter(vivienda__isnull=comun)
+        if tipo is not None:
+            queryset = queryset.filter(tipo=tipo)
+        if activo is not None:
+            queryset = queryset.filter(activo=activo)
+        if nombre is not None:
+            queryset = queryset.filter(nombre__icontains=nombre)
+        return queryset
 
     def perform_create(self, serializer):
         exigir_administracion_terreno(self.request.user, serializer.validated_data['terreno'])

@@ -4,13 +4,34 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
-from config.filtros import entero_param
+from config.filtros import booleano_param, entero_param, opcion_param
 from config.mixins import EliminacionProtegidaMixin
 from config.permissions import (
     ParticipacionPermission, ViviendaPermission, exigir_administracion_terreno, filtrar_viviendas,
 )
-from .models import Vivienda
+from .models import ParticipacionVivienda, Vivienda
 from .serializers import ParticipacionViviendaSerializer, ViviendaSerializer
+
+def filtrar_participaciones(queryset, params):
+    """Filtros de GET /api/viviendas/{id}/participaciones/: ?rol=, ?activa= y ?persona=.
+
+    Se aplican sobre las participaciones de una vivienda que el usuario ya puede ver
+    (ParticipacionPermission), así que no amplían el alcance.
+    """
+    errores = {}
+    rol = opcion_param(params, 'rol', ParticipacionVivienda.Rol.values, errores)
+    activa = booleano_param(params, 'activa', errores)
+    persona = entero_param(params, 'persona', errores)
+    if errores:
+        raise ValidationError(errores)
+    if rol is not None:
+        queryset = queryset.filter(rol=rol)
+    if activa is not None:
+        queryset = queryset.filter(activa=activa)
+    if persona is not None:
+        queryset = queryset.filter(persona_id=persona)
+    return queryset
+
 
 class ViviendaViewSet(EliminacionProtegidaMixin, ModelViewSet):
     queryset = Vivienda.objects.select_related('terreno').order_by('id')
@@ -63,7 +84,8 @@ class ViviendaViewSet(EliminacionProtegidaMixin, ModelViewSet):
         """
         vivienda = self.get_object()
         if request.method == 'GET':
-            participaciones = vivienda.participaciones.select_related('persona')
+            participaciones = filtrar_participaciones(vivienda.participaciones.select_related('persona'),
+                                                      request.query_params)
             return Response(self.get_serializer(participaciones, many=True).data)
         serializer = ParticipacionViviendaSerializer(
             data=request.data, context={**self.get_serializer_context(), 'vivienda': vivienda},
