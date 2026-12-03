@@ -8,7 +8,8 @@ class PaginacionOpcional(PageNumberPagination):
     Es opcional para no romper el formato de la entrega 2: sin ?page= los listados
     siguen respondiendo una lista JSON, como esperan la colección y los clientes que
     ya existen. Con ?page=N responden {count, next, previous, results}, de a 10.
-    Una página inexistente o un page no numérico responde 404 "Página inválida.",
+    Una página inexistente o un page no numérico responde 404 "Página inválida."
+    (un ?page= vacío es la página 1, como en DRF),
     igual que el historial de intentos, que sigue paginado siempre con su propia clase.
 
     Se aplica después del alcance y de los filtros (get_queryset), sobre querysets
