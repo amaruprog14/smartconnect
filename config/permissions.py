@@ -229,3 +229,21 @@ class ParticipacionPermission(BasePermission):
         # Rol ausente o inválido: si podría asignar, la validación explica el error con un 400.
         self.message = 'No tienes autoridad para asignar personas en esta vivienda.'
         return es_propietario_admin
+
+
+# ---------------------------------------------------------------- control de accesos
+
+class IntentoAccesoPermission(BasePermission):
+    """Registrar un intento (POST /api/intentos-acceso/).
+
+    El intento se guarda a nombre de la persona vinculada a la cuenta, así que
+    una cuenta sin persona (también un staff sin persona) recibe 403. Quién
+    puede abrir qué lo decide accesos.reglas.decidir_acceso, no este permiso:
+    un intento denegado también se registra.
+    """
+
+    def has_permission(self, request, view):
+        if view.action != 'create' or persona_de(request.user) is not None:
+            return True
+        self.message = 'Tu cuenta no está vinculada a una persona: no puede registrar intentos de acceso.'
+        return False
