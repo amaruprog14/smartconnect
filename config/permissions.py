@@ -103,6 +103,36 @@ def filtrar_intentos(queryset, user):
     return queryset.filter(Q(persona=persona) | Q(punto_acceso__terreno__administrador=persona))
 
 
+def filtrar_trabajadores(queryset, user):
+    """Trabajos propios y los trabajadores de los terrenos que administra."""
+    if user.is_staff:
+        return queryset
+    persona = persona_de(user)
+    if persona is None:
+        return queryset.none()
+    return queryset.filter(Q(persona=persona) | Q(terreno__administrador=persona))
+
+
+def filtrar_autorizaciones(queryset, user):
+    """Autorizaciones propias y las de los puntos de los terrenos que administra."""
+    if user.is_staff:
+        return queryset
+    persona = persona_de(user)
+    if persona is None:
+        return queryset.none()
+    return queryset.filter(Q(persona=persona) | Q(punto_acceso__terreno__administrador=persona))
+
+
+def filtrar_credenciales(queryset, user):
+    """Solo las credenciales propias: administrar un terreno no da acceso a las de otros."""
+    if user.is_staff:
+        return queryset
+    persona = persona_de(user)
+    if persona is None:
+        return queryset.none()
+    return queryset.filter(persona=persona)
+
+
 def exigir_administracion_terreno(user, terreno):
     """Antes de guardar una vivienda o un punto: el terreno destino debe ser del solicitante."""
     if user.is_staff:
@@ -273,3 +303,31 @@ class IntentoAccesoPermission(BasePermission):
             return True
         self.message = 'Este intento de acceso está fuera de tu alcance.'
         return False
+
+
+# ---------------------------------------------------------------- consultas de solo lectura
+
+class AlcanceLecturaPermission(BasePermission):
+    """Detalle de las consultas de solo lectura (trabajadores, autorizaciones y credenciales).
+
+    Un registro es visible si el mismo filtro del listado lo incluiría, así el
+    listado y el detalle no pueden contradecirse. Fuera de eso, 403. Las vistas
+    no tienen POST, PUT, PATCH ni DELETE (405).
+    """
+    message = 'Este registro está fuera de tu alcance.'
+    filtro = None  # Una de las funciones filtrar_* de este módulo.
+
+    def has_object_permission(self, request, view, obj):
+        return type(self).filtro(type(obj).objects.filter(pk=obj.pk), request.user).exists()
+
+
+class TrabajadorTerrenoPermission(AlcanceLecturaPermission):
+    filtro = filtrar_trabajadores
+
+
+class AutorizacionAccesoPermission(AlcanceLecturaPermission):
+    filtro = filtrar_autorizaciones
+
+
+class CredencialPermission(AlcanceLecturaPermission):
+    filtro = filtrar_credenciales
