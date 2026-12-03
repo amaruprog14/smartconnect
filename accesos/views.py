@@ -15,8 +15,13 @@ from .models import IntentoAcceso, PuntoAcceso
 from .reglas import decidir_acceso
 from .serializers import IntentoAccesoSerializer, PuntoAccesoSerializer, SolicitudIntentoSerializer
 
-# Campos que decide el servidor: si el cliente los envía, se rechaza el intento.
-CAMPOS_DEL_SERVIDOR = ('persona', 'resultado', 'motivo', 'fecha_hora', 'medio')
+# Campos que decide el servidor: si el cliente los envía, se rechaza el intento. Los del flujo
+# RFID (credencial, uid_recibido, estado_dispositivo, contexto_proximidad) llegarán desde el
+# lector en la siguiente entrega, no desde la app.
+CAMPOS_DEL_SERVIDOR = (
+    'persona', 'resultado', 'motivo', 'fecha_hora', 'medio',
+    'credencial', 'uid_recibido', 'estado_dispositivo', 'contexto_proximidad',
+)
 
 class PuntoAccesoViewSet(EliminacionProtegidaMixin, ModelViewSet):
     queryset = PuntoAcceso.objects.select_related('terreno').order_by('id')
@@ -53,6 +58,10 @@ class IntentoAccesoViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
 
     GET lista (paginado y con filtros) o muestra un intento. No hay PUT, PATCH
     ni DELETE: el historial solo crece (405).
+
+    Por ahora solo existe el medio APP. El flujo RFID (un lector envía el uid de
+    una Credencial y el estado del dispositivo) queda para la siguiente entrega;
+    los campos ya existen en IntentoAcceso y quedan en null.
     """
     queryset = IntentoAcceso.objects.select_related('persona', 'punto_acceso__terreno').order_by('-fecha_hora', '-id')
     serializer_class = IntentoAccesoSerializer

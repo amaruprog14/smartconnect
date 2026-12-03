@@ -6,7 +6,7 @@ from django.core.management import call_command
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
-from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
 from accesos.reglas import decidir_acceso
 from config.pruebas import cliente, crear_escenario, ids
 from personas.models import Persona
@@ -44,7 +44,7 @@ def extraer(datos, ruta):
 def conteos():
     """Conteos que la colección deja como los encontró. IntentoAcceso va aparte: el historial solo crece."""
     modelos = [get_user_model(), Persona, Terreno, Vivienda, ParticipacionVivienda, PuntoAcceso, TrabajadorTerreno,
-               AutorizacionAcceso]
+               AutorizacionAcceso, Credencial]
     return {modelo.__name__: modelo.objects.count() for modelo in modelos}
 
 
@@ -308,6 +308,7 @@ class PersonasStaffTests(APITestCase):
         self.assertEqual(TrabajadorTerreno.objects.count(), 1)
         self.assertEqual(AutorizacionAcceso.objects.count(), 4)
         self.assertEqual(IntentoAcceso.objects.count(), 16)
+        self.assertEqual(Credencial.objects.filter(estado='ACTIVA').count(), 6)
         # Cuentas con contraseña de demo, vinculadas a su persona (salvo staff).
         for username in ('staff', 'ana', 'diego', 'sofia', 'tomas'):
             self.assertTrue(get_user_model().objects.get(username=username).check_password('Demo1234!'))

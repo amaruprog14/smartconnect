@@ -1,7 +1,7 @@
 from django.db.models import Exists, OuterRef
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet
-from accesos.models import IntentoAcceso
+from accesos.models import Credencial, IntentoAcceso
 from config.mixins import Conflicto, EliminacionProtegidaMixin, protegido_por
 from config.permissions import PersonaPermission, filtrar_personas
 from viviendas.models import ParticipacionVivienda
@@ -24,6 +24,9 @@ class PersonaViewSet(EliminacionProtegidaMixin, ModelViewSet):
         if protegido_por(error, IntentoAcceso):
             return ('Esta persona tiene intentos de acceso en el historial, que no se borran. '
                     'No se puede eliminar.')
+        if protegido_por(error, Credencial):
+            return ('Esta persona tiene credenciales registradas. Elimínalas o reasígnalas antes de '
+                    'eliminar a la persona.')
         return self.mensaje_protegido
 
     def perform_destroy(self, persona):

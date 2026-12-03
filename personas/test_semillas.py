@@ -2,7 +2,7 @@
 from django.core.management import call_command
 from django.db.models import F
 from django.test import TestCase, override_settings
-from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
 from accesos.reglas import decidir_acceso
 from personas.management.commands.seed_demo import ZONA, conteos
 from personas.models import Persona
@@ -25,6 +25,28 @@ class SeedDemoTests(TestCase):
         self.assertTrue(25 <= self.primera['Trabajadores'] <= 35, self.primera)
         self.assertTrue(150 <= self.primera['Autorizaciones'] <= 260, self.primera)
         self.assertTrue(250 <= self.primera['Intentos'] <= 350, self.primera)
+        self.assertTrue(90 <= self.primera['Credenciales'] <= 110, self.primera)
+
+    def test_credenciales_casi_una_por_persona(self):
+        self.assertEqual(Credencial.objects.values('persona').distinct().count(), Credencial.objects.count())
+        self.assertGreaterEqual(Credencial.objects.count(), Persona.objects.count() - 10)
+        estados = set(Credencial.objects.values_list('estado', flat=True))
+        self.assertEqual(estados, set(Credencial.Estado.values))
+        self.assertEqual(Credencial.objects.exclude(estado='ACTIVA').count(), 9)
+        self.assertTrue(all(uid.startswith('RFID-') for uid in Credencial.objects.values_list('uid', flat=True)))
+        # Las de la demo son estables: RFID-0002 es de Diego.
+        self.assertEqual(Credencial.objects.get(uid='RFID-0002').persona.usuario.username, 'diego')
+
+    def test_los_numeros_de_la_demo_no_cambian(self):
+        # El guion de la demo depende de estos valores tras flush + seed_demo.
+        ana = Persona.objects.get(usuario__username='ana')
+        diego = Persona.objects.get(usuario__username='diego')
+        self.assertEqual(IntentoAcceso.objects.count(), 300)
+        self.assertEqual(IntentoAcceso.objects.filter(punto_acceso__terreno__administrador=ana).count(), 46)
+        self.assertEqual(diego.intentos.count(), 31)
+        # Los intentos sembrados son por APP: sin credencial ni datos RFID.
+        self.assertFalse(IntentoAcceso.objects.exclude(medio='APP').exists())
+        self.assertFalse(IntentoAcceso.objects.filter(credencial__isnull=False).exists())
 
     def test_segunda_ejecucion_no_cambia_nada(self):
         huella = lambda: sorted(IntentoAcceso.objects.values_list(

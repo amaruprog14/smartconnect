@@ -66,11 +66,34 @@ class AutorizacionAcceso(models.Model):
         return f'{self.persona} en {self.punto_acceso}'
 
 
+class Credencial(models.Model):
+    """Tarjeta o llavero RFID de una persona. Se identifica por el uid que lee el lector."""
+
+    class Estado(models.TextChoices):
+        ACTIVA = 'ACTIVA', 'Activa'
+        SUSPENDIDA = 'SUSPENDIDA', 'Suspendida'
+        REVOCADA = 'REVOCADA', 'Revocada'
+
+    uid = models.CharField(max_length=64, unique=True)
+    # PROTECT: una credencial registrada no desaparece al borrar a su persona (puede tener historial).
+    persona = models.ForeignKey('personas.Persona', on_delete=models.PROTECT, related_name='credenciales')
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.ACTIVA)
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'credencial'
+        verbose_name_plural = 'credenciales'
+
+    def __str__(self):
+        return f'{self.uid} ({self.get_estado_display()}) - {self.persona}'
+
+
 class IntentoAcceso(models.Model):
     """Historial de intentos de apertura. Solo crece: no se edita ni se elimina."""
 
     class Medio(models.TextChoices):
         APP = 'APP', 'Aplicación'
+        RFID = 'RFID', 'Credencial RFID'
 
     class Resultado(models.TextChoices):
         PERMITIDO = 'PERMITIDO', 'Permitido'
@@ -84,7 +107,7 @@ class IntentoAcceso(models.Model):
         ACCESO_INACTIVO = 'ACCESO_INACTIVO', 'Acceso inactivo'
 
     # PROTECT en ambos lados: borrar la persona o el punto no puede borrar el historial.
-    # null queda para credenciales desconocidas (entregas futuras con RFID).
+    # null queda para un uid RFID desconocido (flujo RFID de la siguiente entrega).
     persona = models.ForeignKey(
         'personas.Persona', on_delete=models.PROTECT, null=True, blank=True, related_name='intentos',
     )
@@ -94,6 +117,13 @@ class IntentoAcceso(models.Model):
     fecha_hora = models.DateTimeField(default=timezone.now)
     resultado = models.CharField(max_length=10, choices=Resultado.choices)
     motivo = models.CharField(max_length=40, choices=Motivo.choices)
+    # Campos del flujo RFID (siguiente entrega). Son opcionales: en los intentos por APP quedan en null.
+    credencial = models.ForeignKey(
+        Credencial, on_delete=models.PROTECT, null=True, blank=True, related_name='intentos',
+    )
+    uid_recibido = models.CharField(max_length=64, null=True, blank=True)
+    estado_dispositivo = models.CharField(max_length=40, null=True, blank=True)
+    contexto_proximidad = models.CharField(max_length=100, null=True, blank=True)
 
     class Meta:
         ordering = ['-fecha_hora', '-id']

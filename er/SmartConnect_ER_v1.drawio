@@ -38,7 +38,7 @@
         <mxCell id="VIVIENDA_campos" value="id: int PK&lt;br&gt;terreno_id: int FK&lt;br&gt;identificador: string&lt;br&gt;tipo: string" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;spacing=10;spacingTop=2;fontSize=15;fontStyle=0;fontColor=#0f172a;" vertex="1" parent="VIVIENDA">
           <mxGeometry y="38" width="207" height="156" as="geometry" />
         </mxCell>
-        <mxCell id="CREDENCIAL" value="CREDENCIAL" style="swimlane;html=1;startSize=38;horizontal=1;container=1;collapsible=0;rounded=0;fillColor=#f1f5f9;swimlaneFillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;fontStyle=1;align=center;" vertex="1" parent="1">
+        <mxCell id="CREDENCIAL" value="CREDENCIAL" style="swimlane;html=1;startSize=38;horizontal=1;container=1;collapsible=0;rounded=0;fillColor=#dbeafe;swimlaneFillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;fontStyle=1;align=center;" vertex="1" parent="1">
           <mxGeometry x="920" y="860" width="181" height="194" as="geometry" />
         </mxCell>
         <mxCell id="CREDENCIAL_campos" value="id: int PK&lt;br&gt;uid: string UK&lt;br&gt;persona_id: int FK&lt;br&gt;estado: string" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;spacing=10;spacingTop=2;fontSize=15;fontStyle=0;fontColor=#0f172a;" vertex="1" parent="CREDENCIAL">
@@ -65,7 +65,7 @@
         <mxCell id="INTENTO_ACCESO" value="INTENTO_ACCESO" style="swimlane;html=1;startSize=38;horizontal=1;container=1;collapsible=0;rounded=0;fillColor=#dbeafe;swimlaneFillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;fontStyle=1;align=center;" vertex="1" parent="1">
           <mxGeometry x="2000" y="600" width="360" height="453" as="geometry" />
         </mxCell>
-        <mxCell id="INTENTO_ACCESO_campos" value="id: int PK&lt;br&gt;punto_acceso_id: int FK&lt;br&gt;persona_id: int FK null&lt;br&gt;medio: string&lt;br&gt;fecha_hora: datetime&lt;br&gt;resultado: string&lt;br&gt;motivo: string&lt;br&gt;&lt;font color=&quot;#94a3b8&quot;&gt;credencial_id: int FK null (previsto)&lt;/font&gt;&lt;br&gt;&lt;font color=&quot;#94a3b8&quot;&gt;uid_recibido: string null (previsto)&lt;/font&gt;&lt;br&gt;&lt;font color=&quot;#94a3b8&quot;&gt;estado_dispositivo: string (previsto)&lt;/font&gt;&lt;br&gt;&lt;font color=&quot;#94a3b8&quot;&gt;contexto_proximidad: string (previsto)&lt;/font&gt;" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;spacing=10;spacingTop=2;fontSize=15;fontStyle=0;fontColor=#0f172a;" vertex="1" parent="INTENTO_ACCESO">
+        <mxCell id="INTENTO_ACCESO_campos" value="id: int PK&lt;br&gt;punto_acceso_id: int FK&lt;br&gt;persona_id: int FK null&lt;br&gt;medio: string&lt;br&gt;fecha_hora: datetime&lt;br&gt;resultado: string&lt;br&gt;motivo: string&lt;br&gt;credencial_id: int FK null&lt;br&gt;uid_recibido: string null&lt;br&gt;estado_dispositivo: string null&lt;br&gt;contexto_proximidad: string null" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;spacing=10;spacingTop=2;fontSize=15;fontStyle=0;fontColor=#0f172a;" vertex="1" parent="INTENTO_ACCESO">
           <mxGeometry y="38" width="360" height="415" as="geometry" />
         </mxCell>
         <mxCell id="rel0" value="" style="curved=1;rounded=1;html=1;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;" edge="1" parent="1" source="PERSONA" target="TERRENO">
@@ -90,7 +90,7 @@
         <mxCell id="rel5" value="" style="curved=1;rounded=1;html=1;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;exitX=1;exitY=0.2;entryX=0;entryY=0.8;" edge="1" parent="1" source="TERRENO" target="TRABAJADOR_TERRENO">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="rel6" value="" style="curved=1;rounded=1;html=1;dashed=1;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;exitX=0.6;exitY=1;entryX=0;entryY=0.6;" edge="1" parent="1" source="PERSONA" target="CREDENCIAL">
+        <mxCell id="rel6" value="" style="curved=1;rounded=1;html=1;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;exitX=0.6;exitY=1;entryX=0;entryY=0.6;" edge="1" parent="1" source="PERSONA" target="CREDENCIAL">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="550" y="870" />
@@ -128,7 +128,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="rel13" value="" style="curved=1;rounded=1;html=1;dashed=1;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;exitX=1;exitY=0.45;entryX=0;entryY=0.57;" edge="1" parent="1" source="CREDENCIAL" target="INTENTO_ACCESO">
+        <mxCell id="rel13" value="" style="curved=1;rounded=1;html=1;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;exitX=1;exitY=0.45;entryX=0;entryY=0.57;" edge="1" parent="1" source="CREDENCIAL" target="INTENTO_ACCESO">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
@@ -217,10 +217,10 @@
           <mxGeometry y="38" width="250" height="230" as="geometry" />
         </mxCell>
         <mxCell id="INTENTO_ACCESO" value="INTENTO_ACCESO" style="swimlane;html=1;startSize=38;horizontal=1;container=1;collapsible=0;rounded=0;fillColor=#dbeafe;swimlaneFillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;fontStyle=1;align=center;" vertex="1" parent="1">
-          <mxGeometry x="1900" y="560" width="260" height="305" as="geometry" />
+          <mxGeometry x="1900" y="560" width="310" height="453" as="geometry" />
         </mxCell>
-        <mxCell id="INTENTO_ACCESO_campos" value="id: int PK&lt;br&gt;punto_acceso_id: int FK&lt;br&gt;persona_id: int FK null&lt;br&gt;medio: string&lt;br&gt;fecha_hora: datetime&lt;br&gt;resultado: string&lt;br&gt;motivo: string" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;spacing=10;spacingTop=2;fontSize=15;fontStyle=0;fontColor=#0f172a;" vertex="1" parent="INTENTO_ACCESO">
-          <mxGeometry y="38" width="260" height="267" as="geometry" />
+        <mxCell id="INTENTO_ACCESO_campos" value="id: int PK&lt;br&gt;punto_acceso_id: int FK&lt;br&gt;persona_id: int FK null&lt;br&gt;medio: string&lt;br&gt;fecha_hora: datetime&lt;br&gt;resultado: string&lt;br&gt;motivo: string&lt;br&gt;credencial_id: int FK null&lt;br&gt;uid_recibido: string null&lt;br&gt;estado_dispositivo: string null&lt;br&gt;contexto_proximidad: string null" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;spacing=10;spacingTop=2;fontSize=15;fontStyle=0;fontColor=#0f172a;" vertex="1" parent="INTENTO_ACCESO">
+          <mxGeometry y="38" width="310" height="415" as="geometry" />
         </mxCell>
         <mxCell id="rel6" value="" style="curved=1;rounded=1;html=1;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;exitX=0.2;exitY=1;entryX=0.8;entryY=0;" edge="1" parent="1" source="PERSONA" target="TRABAJADOR_TERRENO">
           <mxGeometry relative="1" as="geometry" />
@@ -249,6 +249,22 @@
               <mxPoint x="1800" y="900" />
             </Array>
           </mxGeometry>
+        </mxCell>
+        <mxCell id="CREDENCIAL" value="CREDENCIAL" style="swimlane;html=1;startSize=38;horizontal=1;container=1;collapsible=0;rounded=0;fillColor=#dbeafe;swimlaneFillColor=#ffffff;strokeColor=#94a3b8;fontColor=#0f172a;fontSize=16;fontStyle=1;align=center;" vertex="1" parent="1">
+          <mxGeometry x="900" y="960" width="200" height="194" as="geometry" />
+        </mxCell>
+        <mxCell id="CREDENCIAL_campos" value="id: int PK&lt;br&gt;uid: string UK&lt;br&gt;persona_id: int FK&lt;br&gt;estado: string" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=top;whiteSpace=wrap;spacing=10;spacingTop=2;fontSize=15;fontStyle=0;fontColor=#0f172a;" vertex="1" parent="CREDENCIAL">
+          <mxGeometry y="38" width="200" height="156" as="geometry" />
+        </mxCell>
+        <mxCell id="rel12" value="" style="curved=1;rounded=1;html=1;startArrow=ERmandOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;exitX=0.4;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="PERSONA" target="CREDENCIAL">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="450" y="1057" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="rel13" value="" style="curved=1;rounded=1;html=1;startArrow=ERzeroToOne;endArrow=ERzeroToMany;startFill=0;endFill=0;startSize=12;endSize=12;strokeColor=#64748b;exitX=1;exitY=0.5;entryX=0;entryY=0.92;" edge="1" parent="1" source="CREDENCIAL" target="INTENTO_ACCESO">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
