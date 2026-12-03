@@ -4,6 +4,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from accesos.reglas import decidir_acceso
 from config.pruebas import cliente, crear_escenario, ids
 from personas.models import Persona
 from terrenos.models import Terreno, TrabajadorTerreno
@@ -162,3 +163,36 @@ class IntentoAccesoAdminTests(TestCase):
         self.client.post(f'{base}{intento.pk}/change/', {'resultado': 'PERMITIDO', 'motivo': 'AUTORIZADO'})
         intento.refresh_from_db()
         self.assertEqual((intento.resultado, intento.motivo), ('DENEGADO', 'SIN_AUTORIZACION'))
+
+
+class DecidirAccesoTests(TestCase):
+    """La regla pura, en el orden documentado en accesos/reglas.py."""
+
+    def setUp(self):
+        self.e = crear_escenario()
+        self.ahora = timezone.now()
+
+    def decidir(self, punto=None):
+        return decidir_acceso(self.e.diego, punto or self.e.p1, self.ahora)
+
+    def test_orden_de_las_reglas(self):
+        self.assertEqual(self.decidir(), ('DENEGADO', 'SIN_AUTORIZACION'))
+        autorizacion = AutorizacionAcceso.objects.create(persona=self.e.diego, punto_acceso=self.e.p1)
+        self.assertEqual(self.decidir(), ('PERMITIDO', 'AUTORIZADO'))
+        autorizacion.valida_hasta = self.ahora - timedelta(minutes=1)
+        autorizacion.save()
+        self.assertEqual(self.decidir(), ('DENEGADO', 'AUTORIZACION_FUERA_DE_VIGENCIA'))
+        # Inactiva gana a fuera de vigencia.
+        autorizacion.activa = False
+        autorizacion.save()
+        self.assertEqual(self.decidir(), ('DENEGADO', 'AUTORIZACION_INACTIVA'))
+        # Punto inactivo gana a todo lo demás.
+        self.e.p1.activo = False
+        self.e.p1.save()
+        self.assertEqual(self.decidir(), ('DENEGADO', 'ACCESO_INACTIVO'))
+
+    def test_la_autorizacion_es_por_punto_y_no_guarda_nada(self):
+        AutorizacionAcceso.objects.create(persona=self.e.diego, punto_acceso=self.e.p1)
+        self.assertEqual(self.decidir(self.e.p2), ('DENEGADO', 'SIN_AUTORIZACION'))
+        self.assertEqual(decidir_acceso(None, self.e.p1, self.ahora), ('DENEGADO', 'SIN_AUTORIZACION'))
+        self.assertFalse(IntentoAcceso.objects.exists())
