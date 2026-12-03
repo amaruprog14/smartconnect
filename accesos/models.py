@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 class PuntoAcceso(models.Model):
     class Tipo(models.TextChoices):
@@ -27,3 +28,81 @@ class PuntoAcceso(models.Model):
 
     def __str__(self):
         return f'{self.nombre} ({self.terreno})'
+
+
+class AutorizacionAcceso(models.Model):
+    """Permiso de una persona para usar un punto de acceso, opcionalmente acotado por fechas."""
+
+    # CASCADE: la autorización pierde sentido sin la persona o sin el punto.
+    persona = models.ForeignKey('personas.Persona', on_delete=models.CASCADE, related_name='autorizaciones')
+    punto_acceso = models.ForeignKey(PuntoAcceso, on_delete=models.CASCADE, related_name='autorizaciones')
+    activa = models.BooleanField(default=True)
+    # Vacías: sin límite por ese lado.
+    valida_desde = models.DateTimeField(null=True, blank=True)
+    valida_hasta = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'autorización de acceso'
+        verbose_name_plural = 'autorizaciones de acceso'
+        constraints = [
+            models.UniqueConstraint(fields=['persona', 'punto_acceso'], name='autorizacion_unica_persona_punto'),
+        ]
+
+    def clean(self):
+        if self.valida_desde and self.valida_hasta and self.valida_desde > self.valida_hasta:
+            raise ValidationError({'valida_hasta': 'valida_hasta debe ser igual o posterior a valida_desde.'})
+
+    def en_rango(self, ahora):
+        """True si `ahora` está dentro de las fechas (una fecha vacía no limita)."""
+        return (self.valida_desde is None or self.valida_desde <= ahora) and (
+            self.valida_hasta is None or self.valida_hasta >= ahora
+        )
+
+    def vigente_en(self, ahora):
+        return self.activa and self.en_rango(ahora)
+
+    def __str__(self):
+        return f'{self.persona} en {self.punto_acceso}'
+
+
+class IntentoAcceso(models.Model):
+    """Historial de intentos de apertura. Solo crece: no se edita ni se elimina."""
+
+    class Medio(models.TextChoices):
+        APP = 'APP', 'Aplicación'
+
+    class Resultado(models.TextChoices):
+        PERMITIDO = 'PERMITIDO', 'Permitido'
+        DENEGADO = 'DENEGADO', 'Denegado'
+
+    class Motivo(models.TextChoices):
+        AUTORIZADO = 'AUTORIZADO', 'Autorizado'
+        SIN_AUTORIZACION = 'SIN_AUTORIZACION', 'Sin autorización'
+        AUTORIZACION_INACTIVA = 'AUTORIZACION_INACTIVA', 'Autorización inactiva'
+        AUTORIZACION_FUERA_DE_VIGENCIA = 'AUTORIZACION_FUERA_DE_VIGENCIA', 'Autorización fuera de vigencia'
+        ACCESO_INACTIVO = 'ACCESO_INACTIVO', 'Acceso inactivo'
+
+    # PROTECT en ambos lados: borrar la persona o el punto no puede borrar el historial.
+    # null queda para credenciales desconocidas (entregas futuras con RFID).
+    persona = models.ForeignKey(
+        'personas.Persona', on_delete=models.PROTECT, null=True, blank=True, related_name='intentos',
+    )
+    punto_acceso = models.ForeignKey(PuntoAcceso, on_delete=models.PROTECT, related_name='intentos')
+    medio = models.CharField(max_length=10, choices=Medio.choices, default=Medio.APP)
+    # Sin auto_now_add: la API usa la hora del servidor y las semillas pueden fijar fechas.
+    fecha_hora = models.DateTimeField(default=timezone.now)
+    resultado = models.CharField(max_length=10, choices=Resultado.choices)
+    motivo = models.CharField(max_length=40, choices=Motivo.choices)
+
+    class Meta:
+        ordering = ['-fecha_hora', '-id']
+        verbose_name = 'intento de acceso'
+        verbose_name_plural = 'intentos de acceso'
+        indexes = [
+            models.Index(fields=['punto_acceso', 'fecha_hora'], name='intento_punto_fecha_idx'),
+            models.Index(fields=['persona', 'fecha_hora'], name='intento_persona_fecha_idx'),
+        ]
+
+    def __str__(self):
+        return f'{self.get_resultado_display()} ({self.motivo}) - {self.persona} en {self.punto_acceso}'

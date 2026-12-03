@@ -8,15 +8,20 @@
 - sin_persona: cuenta sin persona vinculada.
 - Puntos: P1 común de T1, P2 de V1 y P3 común de T3.
 
+agregar_control_accesos(e) suma lo necesario para intentos e historial:
+- tomas: cuenta y persona, trabajador de T1 sin vivienda, autorizado en P1.
+- diego: autorizado en P1, P2 y P5; sin autorización en P4.
+- P4 "Puerta peatonal" (común de T1) y P5 "Porton de servicio" (T1, inactivo).
+
 Las cuentas no tienen contraseña: los tests usan force_authenticate. El login
 real con JWT se prueba en personas/tests.py.
 """
 from types import SimpleNamespace
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
-from accesos.models import PuntoAcceso
+from accesos.models import AutorizacionAcceso, PuntoAcceso
 from personas.models import Persona
-from terrenos.models import Terreno
+from terrenos.models import Terreno, TrabajadorTerreno
 from viviendas.models import ParticipacionVivienda, Vivienda
 
 
@@ -52,6 +57,21 @@ def crear_escenario():
     e.p2 = PuntoAcceso.objects.create(terreno=e.t1, vivienda=e.v1, nombre='Puerta Casa 1',
                                       tipo=PuntoAcceso.Tipo.PUERTA)
     e.p3 = PuntoAcceso.objects.create(terreno=e.t3, nombre='Porton T3', tipo=PuntoAcceso.Tipo.PORTON)
+    return e
+
+
+def agregar_control_accesos(e):
+    e.u_tomas = get_user_model().objects.create_user('tomas')
+    e.tomas = Persona.objects.create(codigo='P-TOMAS', nombres='Tomas', apellidos='Muñoz',
+                                     email='tomas@example.com', usuario=e.u_tomas)
+    TrabajadorTerreno.objects.create(persona=e.tomas, terreno=e.t1, funcion='Conserje')
+    e.p4 = PuntoAcceso.objects.create(terreno=e.t1, nombre='Puerta peatonal', tipo=PuntoAcceso.Tipo.PUERTA)
+    e.p5 = PuntoAcceso.objects.create(terreno=e.t1, nombre='Porton de servicio', tipo=PuntoAcceso.Tipo.PORTON,
+                                      activo=False)
+    e.aut_diego_p1 = AutorizacionAcceso.objects.create(persona=e.diego, punto_acceso=e.p1)
+    AutorizacionAcceso.objects.create(persona=e.diego, punto_acceso=e.p2)
+    AutorizacionAcceso.objects.create(persona=e.diego, punto_acceso=e.p5)
+    AutorizacionAcceso.objects.create(persona=e.tomas, punto_acceso=e.p1)
     return e
 
 

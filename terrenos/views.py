@@ -11,7 +11,7 @@ class TerrenoViewSet(EliminacionProtegidaMixin, ModelViewSet):
     serializer_class = TerrenoSerializer
     permission_classes = [IsAuthenticated, TerrenoPermission]
     mensaje_protegido = (
-        'Este terreno tiene viviendas o puntos de acceso. Elimínalos antes de eliminar el terreno.'
+        'Este terreno tiene viviendas, puntos de acceso o trabajadores. Elimínalos antes de eliminar el terreno.'
     )
 
     def get_queryset(self):
