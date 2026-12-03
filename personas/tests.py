@@ -97,9 +97,9 @@ class ColeccionApidogTests(APITestCase):
                                                if (p['terreno_nombre'], p['nombre']) == (terreno, nombre))
                 for ruta, valor in AFIRMAR.findall(linea):
                     self.assertEqual(extraer(response.data, ruta), json.loads(valor), (item['name'], ruta))
-            self.comprobar(item['name'][:2], response, variables)
+            self.comprobar(item['name'].split(' - ')[0], response, variables)
 
-        self.assertEqual(total, 91)
+        self.assertEqual(total, 105)
         # La colección limpia lo que crea: quedan exactamente los datos de cargar_demo. Solo el
         # historial crece, con los 4 intentos que registra la carpeta 9.
         self.assertEqual(conteos(), inicial)
@@ -211,6 +211,23 @@ class ColeccionApidogTests(APITestCase):
         elif numero in ('89', '90'):
             intento = IntentoAcceso.objects.get(pk=v['intento_diego_id'])
             self.assertEqual((intento.resultado, intento.motivo), ('PERMITIDO', 'AUTORIZADO'))
+        elif numero == '92':
+            propias = sorted(a['punto_acceso_nombre'] for a in datos if a['persona'] == v['diego_persona_id'])
+            self.assertEqual(propias, ['Porton de servicio', 'Porton principal', 'Puerta Casa 1'])
+            self.assertTrue(all(a['vigente'] for a in datos))
+        elif numero == '95':
+            self.assertEqual([t['persona_nombre'] for t in datos], ['Tomas Muñoz'])
+        elif numero == '96':
+            self.assertEqual(len(datos), 4)  # 3 de Diego y 1 de Tomas, en TER-001.
+            self.assertEqual({a['terreno'] for a in datos},
+                             {Terreno.objects.get(codigo='TER-001').pk})
+        elif numero == '97':
+            self.assertEqual(sorted(a['persona'] for a in datos),
+                             sorted([v['diego_persona_id'], Persona.objects.get(codigo='PER-006').pk]))
+        elif numero == '101':
+            self.assertEqual(len(datos), Credencial.objects.filter(estado='ACTIVA').count())
+        elif numero in ('103', '104'):
+            self.assertTrue(Credencial.objects.filter(pk=v['credencial_diego_id'], uid='RFID-0002').exists())
 
 
 @override_settings(PASSWORD_HASHERS=HASHER_RAPIDO)
