@@ -1,10 +1,13 @@
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.viewsets import ModelViewSet
+from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
+from config.filtros import entero_param
 from config.mixins import EliminacionProtegidaMixin
-from config.permissions import TerrenoPermission, filtrar_terrenos
-from .models import Terreno
-from .serializers import TerrenoSerializer
+from config.permissions import (
+    TerrenoPermission, TrabajadorTerrenoPermission, filtrar_terrenos, filtrar_trabajadores,
+)
+from .models import Terreno, TrabajadorTerreno
+from .serializers import TerrenoSerializer, TrabajadorTerrenoSerializer
 
 class TerrenoViewSet(EliminacionProtegidaMixin, ModelViewSet):
     queryset = Terreno.objects.select_related('administrador').order_by('id')
@@ -27,3 +30,30 @@ class TerrenoViewSet(EliminacionProtegidaMixin, ModelViewSet):
                 and nuevo.pk != serializer.instance.administrador_id):
             raise PermissionDenied('Solo el personal (staff) puede cambiar el administrador de un terreno.')
         serializer.save()
+
+
+class TrabajadorTerrenoViewSet(ReadOnlyModelViewSet):
+    """Consulta de trabajadores (solo lectura): los propios y los de los terrenos que administra.
+
+    Filtros: ?terreno=<id> y ?persona=<id>, aplicados después del alcance.
+    """
+    queryset = TrabajadorTerreno.objects.select_related('persona', 'terreno').order_by('id')
+    serializer_class = TrabajadorTerrenoSerializer
+    permission_classes = [IsAuthenticated, TrabajadorTerrenoPermission]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != 'list':
+            # En detalle se busca entre todos para responder 403, no 404.
+            return queryset
+        queryset = filtrar_trabajadores(queryset, self.request.user)
+        errores = {}
+        terreno = entero_param(self.request.query_params, 'terreno', errores)
+        persona = entero_param(self.request.query_params, 'persona', errores)
+        if errores:
+            raise ValidationError(errores)
+        if terreno is not None:
+            queryset = queryset.filter(terreno_id=terreno)
+        if persona is not None:
+            queryset = queryset.filter(persona_id=persona)
+        return queryset

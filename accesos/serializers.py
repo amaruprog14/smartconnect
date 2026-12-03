@@ -1,5 +1,7 @@
+from django.utils import timezone
 from rest_framework import serializers
-from .models import IntentoAcceso, PuntoAcceso
+from .models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
+from .reglas import autorizacion_vigente
 
 class PuntoAccesoSerializer(serializers.ModelSerializer):
     terreno_nombre = serializers.CharField(source='terreno.nombre', read_only=True)
@@ -42,3 +44,29 @@ class SolicitudIntentoSerializer(serializers.Serializer):
     """Body de POST /api/intentos-acceso/: solo el id del punto de acceso."""
     # Tope del id entero de la BD: un número mayor no es un id válido (400).
     acceso = serializers.IntegerField(max_value=2147483647)
+
+
+class AutorizacionAccesoSerializer(serializers.ModelSerializer):
+    persona_nombre = serializers.CharField(source='persona.__str__', read_only=True)
+    punto_acceso_nombre = serializers.CharField(source='punto_acceso.nombre', read_only=True)
+    terreno = serializers.IntegerField(source='punto_acceso.terreno_id', read_only=True)
+    vigente = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AutorizacionAcceso
+        fields = ['id', 'persona', 'persona_nombre', 'punto_acceso', 'punto_acceso_nombre', 'terreno', 'activa',
+                  'valida_desde', 'valida_hasta', 'vigente']
+        read_only_fields = fields
+
+    def get_vigente(self, autorizacion):
+        """Activa y dentro de sus fechas ahora: lo mismo que revisan las reglas 3 y 4 de decidir_acceso."""
+        return autorizacion_vigente(autorizacion, self.context.get('ahora') or timezone.now())
+
+
+class CredencialSerializer(serializers.ModelSerializer):
+    persona_nombre = serializers.CharField(source='persona.__str__', read_only=True)
+
+    class Meta:
+        model = Credencial
+        fields = ['id', 'uid', 'persona', 'persona_nombre', 'estado']
+        read_only_fields = fields
