@@ -1,6 +1,12 @@
+from datetime import timedelta
+from django.core.exceptions import ValidationError
+from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APITestCase
-from accesos.models import PuntoAcceso
+from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
 from config.pruebas import cliente, crear_escenario, ids
+from personas.models import Persona
+from terrenos.models import Terreno, TrabajadorTerreno
 
 
 class PuntosAccesoTests(APITestCase):
@@ -69,3 +75,90 @@ class PuntosAccesoTests(APITestCase):
         self.assertEqual(PuntoAcceso.objects.count(), antes)
         self.e.p1.refresh_from_db()
         self.assertTrue(self.e.p1.activo)
+
+
+class HistorialProtegidoTests(APITestCase):
+    """PROTECT en IntentoAcceso: el historial no se pierde al borrar personas o puntos."""
+
+    def setUp(self):
+        self.e = crear_escenario()
+        self.staff = cliente(self.e.u_staff)
+        IntentoAcceso.objects.create(persona=self.e.sofia, punto_acceso=self.e.p1, resultado='DENEGADO',
+                                     motivo='SIN_AUTORIZACION')
+
+    def test_persona_con_intentos_responde_409(self):
+        response = self.staff.delete(f'/api/personas/{self.e.sofia.pk}/')
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('historial', response.data['detail'])
+        self.assertTrue(Persona.objects.filter(pk=self.e.sofia.pk).exists())
+        self.assertEqual(IntentoAcceso.objects.count(), 1)
+
+    def test_punto_con_intentos_responde_409(self):
+        AutorizacionAcceso.objects.create(persona=self.e.sofia, punto_acceso=self.e.p1)
+        response = cliente(self.e.u_ana).delete(f'/api/puntos-acceso/{self.e.p1.pk}/')
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('historial', response.data['detail'])
+        self.assertTrue(PuntoAcceso.objects.filter(pk=self.e.p1.pk).exists())
+        self.assertEqual((IntentoAcceso.objects.count(), AutorizacionAcceso.objects.count()), (1, 1))
+
+    def test_sin_intentos_se_borran_autorizaciones_y_trabajos_en_cascada(self):
+        AutorizacionAcceso.objects.create(persona=self.e.carla, punto_acceso=self.e.p3)
+        TrabajadorTerreno.objects.create(persona=self.e.carla, terreno=self.e.t2, funcion='Jardinera')
+        self.assertEqual(cliente(self.e.u_diego).delete(f'/api/puntos-acceso/{self.e.p3.pk}/').status_code, 204)
+        self.assertFalse(AutorizacionAcceso.objects.exists())
+        self.assertEqual(self.staff.delete(f'/api/personas/{self.e.carla.pk}/').status_code, 204)
+        self.assertFalse(TrabajadorTerreno.objects.exists())
+
+    def test_terreno_con_trabajadores_responde_409(self):
+        TrabajadorTerreno.objects.create(persona=self.e.carla, terreno=self.e.t2, funcion='Conserje')
+        response = self.staff.delete(f'/api/terrenos/{self.e.t2.pk}/')
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('trabajadores', response.data['detail'])
+        self.assertTrue(Terreno.objects.filter(pk=self.e.t2.pk).exists())
+
+
+class AutorizacionAccesoModeloTests(TestCase):
+    def setUp(self):
+        self.e = crear_escenario()
+        self.ahora = timezone.now()
+
+    def test_clean_rechaza_rango_invertido(self):
+        autorizacion = AutorizacionAcceso(persona=self.e.sofia, punto_acceso=self.e.p1,
+                                          valida_desde=self.ahora, valida_hasta=self.ahora - timedelta(days=1))
+        with self.assertRaises(ValidationError):
+            autorizacion.full_clean()
+        autorizacion.valida_hasta = self.ahora
+        autorizacion.full_clean()
+
+    def test_vigencia(self):
+        dia = timedelta(days=1)
+        casos = [
+            ({}, True),
+            ({'valida_desde': self.ahora - dia, 'valida_hasta': self.ahora + dia}, True),
+            ({'valida_desde': self.ahora}, True),
+            ({'valida_hasta': self.ahora}, True),
+            ({'valida_desde': self.ahora + dia}, False),
+            ({'valida_hasta': self.ahora - dia}, False),
+            ({'activa': False}, False),
+        ]
+        for datos, vigente in casos:
+            self.assertEqual(AutorizacionAcceso(**datos).vigente_en(self.ahora), vigente, datos)
+
+
+class IntentoAccesoAdminTests(TestCase):
+    def test_admin_de_intentos_es_solo_lectura(self):
+        e = crear_escenario()
+        e.u_staff.is_superuser = True
+        e.u_staff.save()
+        intento = IntentoAcceso.objects.create(persona=e.sofia, punto_acceso=e.p1, resultado='DENEGADO',
+                                               motivo='SIN_AUTORIZACION')
+        self.client.force_login(e.u_staff)
+        base = '/admin/accesos/intentoacceso/'
+        self.assertEqual(self.client.get(base).status_code, 200)
+        self.assertEqual(self.client.get(f'{base}add/').status_code, 403)
+        self.assertEqual(self.client.get(f'{base}{intento.pk}/delete/').status_code, 403)
+        # El detalle se puede ver, pero un POST no cambia nada.
+        self.assertEqual(self.client.get(f'{base}{intento.pk}/change/').status_code, 200)
+        self.client.post(f'{base}{intento.pk}/change/', {'resultado': 'PERMITIDO', 'motivo': 'AUTORIZADO'})
+        intento.refresh_from_db()
+        self.assertEqual((intento.resultado, intento.motivo), ('DENEGADO', 'SIN_AUTORIZACION'))

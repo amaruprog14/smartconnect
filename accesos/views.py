@@ -9,6 +9,11 @@ class PuntoAccesoViewSet(EliminacionProtegidaMixin, ModelViewSet):
     queryset = PuntoAcceso.objects.select_related('terreno').order_by('id')
     serializer_class = PuntoAccesoSerializer
     permission_classes = [IsAuthenticated, PuntoAccesoPermission]
+    # PROTECT desde IntentoAcceso: el historial no se pierde al borrar el punto.
+    mensaje_protegido = (
+        'Este punto de acceso tiene intentos registrados en el historial, que no se borran. '
+        'Desactívalo (activo=false) en vez de eliminarlo.'
+    )
 
     def get_queryset(self):
         # Solo se filtra el listado. En detalle se busca entre todos para responder 403, no 404.
