@@ -29,8 +29,8 @@ class IntentoAccesoSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = IntentoAcceso
-        fields = ['id', 'acceso', 'acceso_nombre', 'terreno', 'persona', 'persona_nombre', 'fecha_hora',
-                  'resultado', 'motivo']
+        fields = ['id', 'acceso', 'acceso_nombre', 'terreno', 'persona', 'persona_nombre', 'medio', 'credencial',
+                  'fecha_hora', 'resultado', 'motivo']
         read_only_fields = fields
 
     def get_persona_nombre(self, intento):
