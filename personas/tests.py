@@ -4,11 +4,13 @@ from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework.test import APITestCase
-from accesos.models import PuntoAcceso
+from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from accesos.reglas import decidir_acceso
 from config.pruebas import cliente, crear_escenario, ids
 from personas.models import Persona
-from terrenos.models import Terreno
+from terrenos.models import Terreno, TrabajadorTerreno
 from viviendas.models import ParticipacionVivienda, Vivienda
 
 # Hasher rápido solo para tests que crean cuentas con contraseña.
@@ -238,13 +240,16 @@ class PersonasStaffTests(APITestCase):
     def test_datos_demo_no_se_duplican_y_cubren_los_escenarios(self):
         call_command('cargar_demo', verbosity=0)
         call_command('cargar_demo', verbosity=0)
-        self.assertEqual(Persona.objects.count(), 5)
+        self.assertEqual(Persona.objects.count(), 6)
         self.assertEqual(Terreno.objects.count(), 3)
         self.assertEqual(Vivienda.objects.count(), 3)
         self.assertEqual(ParticipacionVivienda.objects.count(), 5)
-        self.assertEqual(PuntoAcceso.objects.count(), 4)
+        self.assertEqual(PuntoAcceso.objects.count(), 5)
+        self.assertEqual(TrabajadorTerreno.objects.count(), 1)
+        self.assertEqual(AutorizacionAcceso.objects.count(), 4)
+        self.assertEqual(IntentoAcceso.objects.count(), 16)
         # Cuentas con contraseña de demo, vinculadas a su persona (salvo staff).
-        for username in ('staff', 'ana', 'diego', 'sofia'):
+        for username in ('staff', 'ana', 'diego', 'sofia', 'tomas'):
             self.assertTrue(get_user_model().objects.get(username=username).check_password('Demo1234!'))
         self.assertTrue(get_user_model().objects.get(username='staff').is_staff)
         self.assertEqual(Persona.objects.get(usuario__username='sofia').participaciones.count(), 0)
@@ -259,9 +264,48 @@ class PersonasStaffTests(APITestCase):
         casa1 = Vivienda.objects.get(terreno__codigo='TER-001', identificador='Casa 1')
         self.assertEqual(sorted(casa1.participaciones.values_list('rol', flat=True)),
                          ['ARRENDATARIO', 'CONVIVIENTE', 'PROPIETARIO_ADMIN'])
-        # Accesos comunes y uno ligado a una vivienda.
-        self.assertEqual(PuntoAcceso.objects.filter(vivienda__isnull=True).count(), 3)
+        # Accesos comunes, uno ligado a una vivienda y uno inactivo.
+        self.assertEqual(PuntoAcceso.objects.filter(vivienda__isnull=True).count(), 4)
         self.assertEqual(PuntoAcceso.objects.get(vivienda=casa1).nombre, 'Puerta Casa 1')
+        self.assertEqual(list(PuntoAcceso.objects.filter(activo=False).values_list('nombre', flat=True)),
+                         ['Porton de servicio'])
+
+        # Control de accesos: cada caso da el resultado esperado con la regla de la API.
+        ahora = timezone.now()
+        punto = lambda nombre: PuntoAcceso.objects.get(terreno__codigo='TER-001', nombre=nombre)
+        diego = Persona.objects.get(usuario__username='diego')
+        tomas = Persona.objects.get(usuario__username='tomas')
+        sofia = Persona.objects.get(usuario__username='sofia')
+        casos = [
+            (diego, 'Porton principal', ('PERMITIDO', 'AUTORIZADO')),
+            (diego, 'Puerta Casa 1', ('PERMITIDO', 'AUTORIZADO')),
+            (diego, 'Puerta peatonal', ('DENEGADO', 'SIN_AUTORIZACION')),
+            (diego, 'Porton de servicio', ('DENEGADO', 'ACCESO_INACTIVO')),
+            (tomas, 'Porton principal', ('PERMITIDO', 'AUTORIZADO')),
+            (sofia, 'Porton principal', ('DENEGADO', 'SIN_AUTORIZACION')),
+        ]
+        for persona, nombre, esperado in casos:
+            self.assertEqual(decidir_acceso(persona, punto(nombre), ahora), esperado, (persona, nombre))
+        # Tomas trabaja en TER-001 sin vivienda; Sofia no tiene autorizaciones.
+        self.assertEqual(list(tomas.trabajos.values_list('terreno__codigo', 'funcion')), [('TER-001', 'Conserje')])
+        self.assertFalse(tomas.participaciones.exists())
+        self.assertFalse(sofia.autorizaciones.exists())
+        # Historial base: más de 10 intentos de Diego y todos coherentes con la regla.
+        self.assertEqual(diego.intentos.count(), 12)
+        for intento in IntentoAcceso.objects.all():
+            self.assertEqual((intento.resultado, intento.motivo),
+                             decidir_acceso(intento.persona, intento.punto_acceso, intento.fecha_hora))
+
+    @override_settings(PASSWORD_HASHERS=HASHER_RAPIDO)
+    def test_cargar_demo_restablece_los_casos_sin_autorizacion(self):
+        call_command('cargar_demo', verbosity=0)
+        diego = Persona.objects.get(usuario__username='diego')
+        sofia = Persona.objects.get(usuario__username='sofia')
+        peatonal = PuntoAcceso.objects.get(terreno__codigo='TER-001', nombre='Puerta peatonal')
+        AutorizacionAcceso.objects.create(persona=diego, punto_acceso=peatonal)
+        AutorizacionAcceso.objects.create(persona=sofia, punto_acceso=peatonal)
+        call_command('cargar_demo', verbosity=0)
+        self.assertFalse(AutorizacionAcceso.objects.filter(punto_acceso=peatonal).exists())
 
 
 class BorrarPropietarioAdminTests(APITestCase):
