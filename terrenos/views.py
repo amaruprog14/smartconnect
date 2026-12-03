@@ -1,7 +1,7 @@
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.viewsets import ModelViewSet, ReadOnlyModelViewSet
-from config.filtros import entero_param
+from config.filtros import entero_param, texto_param
 from config.mixins import EliminacionProtegidaMixin
 from config.permissions import (
     TerrenoPermission, TrabajadorTerrenoPermission, filtrar_terrenos, filtrar_trabajadores,
@@ -20,7 +20,23 @@ class TerrenoViewSet(EliminacionProtegidaMixin, ModelViewSet):
     def get_queryset(self):
         # Solo se filtra el listado. En detalle se busca entre todos para responder 403, no 404.
         queryset = super().get_queryset()
-        return filtrar_terrenos(queryset, self.request.user) if self.action == 'list' else queryset
+        if self.action != 'list':
+            return queryset
+        # Primero el alcance y después los filtros: un filtro nunca amplía lo visible.
+        queryset = filtrar_terrenos(queryset, self.request.user)
+        params, errores = self.request.query_params, {}
+        codigo = texto_param(params, 'codigo', errores)
+        nombre = texto_param(params, 'nombre', errores)
+        administrador = entero_param(params, 'administrador', errores)
+        if errores:
+            raise ValidationError(errores)
+        if codigo is not None:
+            queryset = queryset.filter(codigo=codigo)
+        if nombre is not None:
+            queryset = queryset.filter(nombre__icontains=nombre)
+        if administrador is not None:
+            queryset = queryset.filter(administrador_id=administrador)
+        return queryset
 
     def perform_update(self, serializer):
         # El administrador edita nombre, código y dirección, pero no puede ceder el terreno:
