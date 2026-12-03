@@ -3,11 +3,14 @@ from rest_framework import status
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 from config.mixins import EliminacionProtegidaMixin
 from config.permissions import (
-    IntentoAccesoPermission, PuntoAccesoPermission, exigir_administracion_terreno, filtrar_puntos_acceso,
+    IntentoAccesoPermission, PuntoAccesoPermission, exigir_administracion_terreno, filtrar_intentos,
+    filtrar_puntos_acceso,
 )
+from .historial import HistorialPagination, filtrar_historial
 from .models import IntentoAcceso, PuntoAcceso
 from .reglas import decidir_acceso
 from .serializers import IntentoAccesoSerializer, PuntoAccesoSerializer, SolicitudIntentoSerializer
@@ -40,16 +43,30 @@ class PuntoAccesoViewSet(EliminacionProtegidaMixin, ModelViewSet):
         serializer.save()
 
 
-class IntentoAccesoViewSet(GenericViewSet):
-    """Operación de control de accesos: POST /api/intentos-acceso/ con {"acceso": <id del punto>}.
+class IntentoAccesoViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
+    """Intentos de acceso: registrar uno (POST) y consultar el historial (GET).
 
-    El cliente solo indica el punto. El servidor toma la persona de la cuenta,
-    la fecha y hora actuales y calcula el resultado con decidir_acceso(). Un
-    DENEGADO también responde 201: el intento quedó registrado en el historial.
+    POST /api/intentos-acceso/ con {"acceso": <id del punto>}: el cliente solo
+    indica el punto. El servidor toma la persona de la cuenta, la fecha y hora
+    actuales y calcula el resultado con decidir_acceso(). Un DENEGADO también
+    responde 201: el intento quedó registrado en el historial.
+
+    GET lista (paginado y con filtros) o muestra un intento. No hay PUT, PATCH
+    ni DELETE: el historial solo crece (405).
     """
-    queryset = IntentoAcceso.objects.select_related('persona', 'punto_acceso')
+    queryset = IntentoAcceso.objects.select_related('persona', 'punto_acceso__terreno').order_by('-fecha_hora', '-id')
     serializer_class = IntentoAccesoSerializer
     permission_classes = [IsAuthenticated, IntentoAccesoPermission]
+    pagination_class = HistorialPagination
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != 'list':
+            # En detalle se busca entre todos para responder 403, no 404, como en el resto del proyecto.
+            return queryset
+        # Primero el alcance y después los filtros: un filtro nunca amplía lo visible.
+        queryset = filtrar_intentos(queryset, self.request.user)
+        return filtrar_historial(queryset, self.request.query_params)
 
     def create(self, request, *args, **kwargs):
         # Orden: 401 (autenticación) y 403 (sin persona) ya se aplicaron; luego 400, 404 y el guardado.

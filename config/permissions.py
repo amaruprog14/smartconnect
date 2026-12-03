@@ -89,6 +89,20 @@ def filtrar_puntos_acceso(queryset, user):
     return queryset.filter(terreno__administrador=persona)
 
 
+def filtrar_intentos(queryset, user):
+    """Historial visible: los propios intentos y los de los terrenos que administra.
+
+    Ser PROPIETARIO_ADMIN de una vivienda no da acceso al historial de otras
+    personas: solo administrar el terreno lo da.
+    """
+    if user.is_staff:
+        return queryset
+    persona = persona_de(user)
+    if persona is None:
+        return queryset.none()
+    return queryset.filter(Q(persona=persona) | Q(punto_acceso__terreno__administrador=persona))
+
+
 def exigir_administracion_terreno(user, terreno):
     """Antes de guardar una vivienda o un punto: el terreno destino debe ser del solicitante."""
     if user.is_staff:
@@ -234,16 +248,28 @@ class ParticipacionPermission(BasePermission):
 # ---------------------------------------------------------------- control de accesos
 
 class IntentoAccesoPermission(BasePermission):
-    """Registrar un intento (POST /api/intentos-acceso/).
+    """Intentos de acceso: registrar (POST) y consultar el historial (GET).
 
-    El intento se guarda a nombre de la persona vinculada a la cuenta, así que
-    una cuenta sin persona (también un staff sin persona) recibe 403. Quién
-    puede abrir qué lo decide accesos.reglas.decidir_acceso, no este permiso:
-    un intento denegado también se registra.
+    - Registrar: el intento se guarda a nombre de la persona vinculada a la
+      cuenta, así que una cuenta sin persona (también un staff sin persona)
+      recibe 403. Quién puede abrir qué lo decide accesos.reglas.decidir_acceso,
+      no este permiso: un intento denegado también se registra.
+    - Ver un intento: staff, la persona del intento o el administrador del
+      terreno del punto. Fuera de eso, 403 (el listado usa filtrar_intentos).
+    - Nadie edita ni elimina intentos: el ViewSet no tiene esas acciones (405).
     """
 
     def has_permission(self, request, view):
         if view.action != 'create' or persona_de(request.user) is not None:
             return True
         self.message = 'Tu cuenta no está vinculada a una persona: no puede registrar intentos de acceso.'
+        return False
+
+    def has_object_permission(self, request, view, intento):
+        if request.user.is_staff:
+            return True
+        persona = persona_de(request.user)
+        if persona is not None and persona.pk in (intento.persona_id, intento.punto_acceso.terreno.administrador_id):
+            return True
+        self.message = 'Este intento de acceso está fuera de tu alcance.'
         return False
