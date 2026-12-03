@@ -2,7 +2,7 @@
   "info": {
     "name": "SmartConnect - Clase 4 - JWT, maestros, participaciones e intentos de acceso",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "Importar en Apidog como Postman v2.1. Requiere migrate y cargar_demo o seed_demo (clave de las cuentas: Demo1234!). Ejecutar las carpetas en orden: el login guarda access y refresh, y cada petición protegida envía Authorization: Bearer con el token de la cuenta indicada. Si la importación no conserva variables o scripts, copiar los valores de las respuestas como indica README.md."
+    "description": "Importar en Apidog como Postman v2.1. Requiere migrate y seed_demo (clave de las cuentas: Demo1234!). Ejecutar las carpetas en orden: el login guarda access y refresh, y cada petición protegida envía Authorization: Bearer con el token de la cuenta indicada. Si la importación no conserva variables o scripts, copiar los valores de las respuestas como indica README.md."
   },
   "variable": [
     {
@@ -4178,6 +4178,162 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "13. Paginación opcional",
+      "description": "Todos los listados aceptan ?page= (10 por página). Sin page responden la lista de siempre. Requiere seed_demo: con cargar_demo no hay página 2.",
+      "item": [
+        {
+          "name": "117 - Staff lista personas, pagina 1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/personas/?page=1",
+            "description": "Estado esperado: 200. Con page la respuesta trae count, next, previous y results."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Página 1 de 10 con siguiente\", function () { var r = pm.response.json(); pm.expect(r.results.length).to.eql(10); pm.expect(r.next !== null && r.previous === null).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "118 - Staff lista personas, pagina 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/personas/?page=2",
+            "description": "Estado esperado: 200. Otros 10 registros, con enlace a la página anterior."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Página 2 de 10 con anterior\", function () { var r = pm.response.json(); pm.expect(r.results.length).to.eql(10); pm.expect(r.previous !== null).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "119 - Staff lista puntos de acceso, pagina 2",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/puntos-acceso/?page=2",
+            "description": "Estado esperado: 200. La paginación funciona igual en todos los listados."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"10 resultados\", function () { pm.expect(pm.response.json().results.length).to.eql(10); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "120 - Rechazar pagina inexistente",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/puntos-acceso/?page=999",
+            "description": "Estado esperado: 404. Una página que no existe responde 404, igual que en el historial."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 404\", function () { pm.response.to.have.status(404); });",
+                  "pm.test(\"detail = Página inválida.\", function () { pm.expect(pm.response.json().detail).to.eql(\"Página inválida.\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "121 - Staff filtra personas Rojas, pagina 1",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/personas/?nombre=rojas&page=1",
+            "description": "Estado esperado: 200. page se combina con los filtros: count cuenta solo los filtrados."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Solo Rojas\", function () { pm.expect(pm.response.json().results.every(function (p) { return (p.nombres + \" \" + p.apellidos).toLowerCase().indexOf(\"rojas\") >= 0; })).to.be.true; });"
                 ]
               }
             }

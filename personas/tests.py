@@ -1,12 +1,15 @@
 import json
 import re
+from datetime import datetime, timedelta
 from pathlib import Path
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
+from django.db.models import Q
 from django.test import override_settings
 from django.utils import timezone
 from rest_framework.test import APITestCase
 from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
+from accesos.historial import ZONA_HISTORIAL
 from accesos.reglas import decidir_acceso
 from config.pruebas import cliente, crear_escenario, ids
 from personas.models import Persona
@@ -54,8 +57,12 @@ def conteos():
 @override_settings(PASSWORD_HASHERS=HASHER_RAPIDO)
 class ColeccionApidogTests(APITestCase):
     def test_coleccion_completa_y_persistencia(self):
-        """Ejecuta en orden todas las peticiones que se importan en Apidog, con login JWT real."""
-        call_command('cargar_demo', verbosity=0)
+        """Ejecuta en orden todas las peticiones que se importan en Apidog, con login JWT real.
+
+        Usa seed_demo, igual que la demo en Apidog: la carpeta 13 necesita más de 10 personas y puntos
+        para tener página 2. seed_demo incluye los escenarios de cargar_demo.
+        """
+        call_command('seed_demo', verbosity=0)
         inicial = conteos()
         intentos_iniciales = IntentoAcceso.objects.count()
         coleccion = json.loads(COLECCION.read_text(encoding='utf-8'))
@@ -102,8 +109,8 @@ class ColeccionApidogTests(APITestCase):
                     self.assertEqual(extraer(response.data, ruta), json.loads(valor), (item['name'], ruta))
             self.comprobar(item['name'].split(' - ')[0], response, variables)
 
-        self.assertEqual(total, 116)
-        # La colección limpia lo que crea: quedan exactamente los datos de cargar_demo. Solo el
+        self.assertEqual(total, 121)
+        # La colección limpia lo que crea: quedan exactamente los datos de seed_demo. Solo el
         # historial crece, con los 4 intentos que registra la carpeta 9.
         self.assertEqual(conteos(), inicial)
         self.assertEqual(IntentoAcceso.objects.count(), intentos_iniciales + 4)
@@ -202,8 +209,14 @@ class ColeccionApidogTests(APITestCase):
             self.assertGreater(datos['count'], 0)
             self.assertTrue(all(i['acceso'] == v['punto_principal_id'] for i in datos['results']))
         elif numero == '84':
-            # Historial base de cargar_demo: 6 intentos entre el 2 y el 3 de noviembre (hora de Chile).
-            self.assertEqual(datos['count'], 6)
+            # Días completos en hora de Chile: del 2 de noviembre a las 00:00 al 4 de noviembre sin incluir.
+            desde = datetime(2026, 11, 2, tzinfo=ZONA_HISTORIAL)
+            esperados = IntentoAcceso.objects.filter(
+                punto_acceso__terreno__administrador_id=v['ana_persona_id'],
+                fecha_hora__gte=desde, fecha_hora__lt=desde + timedelta(days=2),
+            )
+            self.assertEqual(datos['count'], esperados.count())
+            self.assertGreaterEqual(datos['count'], 6)  # Al menos el historial base de cargar_demo.
         elif numero == '85':
             self.assertEqual(len(datos['results']), 10)
             self.assertGreater(datos['count'], 10)
@@ -219,14 +232,21 @@ class ColeccionApidogTests(APITestCase):
             self.assertEqual(propias, ['Porton de servicio', 'Porton principal', 'Puerta Casa 1'])
             self.assertTrue(all(a['vigente'] for a in datos))
         elif numero == '95':
-            self.assertEqual([t['persona_nombre'] for t in datos], ['Tomas Muñoz'])
+            esperados = TrabajadorTerreno.objects.filter(terreno__administrador_id=v['ana_persona_id'])
+            self.assertEqual([t['id'] for t in datos], list(esperados.order_by('id').values_list('id', flat=True)))
+            self.assertIn('Tomas Muñoz', [t['persona_nombre'] for t in datos])
         elif numero == '96':
-            self.assertEqual(len(datos), 4)  # 3 de Diego y 1 de Tomas, en TER-001.
-            self.assertEqual({a['terreno'] for a in datos},
-                             {Terreno.objects.get(codigo='TER-001').pk})
+            terrenos_ana = set(Terreno.objects.filter(administrador_id=v['ana_persona_id'])
+                               .values_list('pk', flat=True))
+            esperadas = AutorizacionAcceso.objects.filter(punto_acceso__terreno__in=terrenos_ana)
+            self.assertEqual(len(datos), esperadas.count())
+            self.assertTrue({a['terreno'] for a in datos} <= terrenos_ana)
         elif numero == '97':
+            esperados = AutorizacionAcceso.objects.filter(punto_acceso_id=v['punto_principal_id'])
             self.assertEqual(sorted(a['persona'] for a in datos),
-                             sorted([v['diego_persona_id'], Persona.objects.get(codigo='PER-006').pk]))
+                             sorted(esperados.values_list('persona_id', flat=True)))
+            self.assertTrue({v['diego_persona_id'], Persona.objects.get(codigo='PER-006').pk}
+                            <= {a['persona'] for a in datos})
         elif numero == '101':
             self.assertEqual(len(datos), Credencial.objects.filter(estado='ACTIVA').count())
         elif numero in ('103', '104'):
@@ -237,6 +257,16 @@ class ColeccionApidogTests(APITestCase):
             self.assertEqual([t['codigo'] for t in datos], ['TER-001', 'TER-002'])
         elif numero in ('108', '110', '112', '116'):
             self.assertEqual(len(datos), 1, datos)  # El 400 nombra el campo inválido.
+        elif numero == '117':
+            self.assertEqual(datos['count'], Persona.objects.count())
+            self.pagina_1 = {x['id'] for x in datos['results']}
+        elif numero == '118':
+            self.assertFalse(self.pagina_1 & {x['id'] for x in datos['results']})  # Sin repetir.
+        elif numero == '119':
+            self.assertEqual(datos['count'], PuntoAcceso.objects.count())
+        elif numero == '121':
+            self.assertEqual(datos['count'], Persona.objects.filter(
+                Q(nombres__icontains='rojas') | Q(apellidos__icontains='rojas')).count())
         elif numero == '111':
             self.assertEqual([(p['persona'], p['rol']) for p in datos], [(v['diego_persona_id'], 'PROPIETARIO_ADMIN')])
 
