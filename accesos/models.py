@@ -66,6 +66,28 @@ class AutorizacionAcceso(models.Model):
         return f'{self.persona} en {self.punto_acceso}'
 
 
+class Credencial(models.Model):
+    """Tarjeta o llavero RFID de una persona. Se identifica por el uid que lee el lector."""
+
+    class Estado(models.TextChoices):
+        ACTIVA = 'ACTIVA', 'Activa'
+        SUSPENDIDA = 'SUSPENDIDA', 'Suspendida'
+        REVOCADA = 'REVOCADA', 'Revocada'
+
+    uid = models.CharField(max_length=64, unique=True)
+    # PROTECT: una credencial registrada no desaparece al borrar a su persona (puede tener historial).
+    persona = models.ForeignKey('personas.Persona', on_delete=models.PROTECT, related_name='credenciales')
+    estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.ACTIVA)
+
+    class Meta:
+        ordering = ['id']
+        verbose_name = 'credencial'
+        verbose_name_plural = 'credenciales'
+
+    def __str__(self):
+        return f'{self.uid} ({self.get_estado_display()}) - {self.persona}'
+
+
 class IntentoAcceso(models.Model):
     """Historial de intentos de apertura. Solo crece: no se edita ni se elimina."""
 
