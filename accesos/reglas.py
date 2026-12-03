@@ -27,8 +27,21 @@ def decidir_acceso(persona, punto_acceso, ahora):
         autorizacion = AutorizacionAcceso.objects.filter(persona=persona, punto_acceso=punto_acceso).first()
     if autorizacion is None:
         return Resultado.DENEGADO, Motivo.SIN_AUTORIZACION
-    if not autorizacion.activa:
-        return Resultado.DENEGADO, Motivo.AUTORIZACION_INACTIVA
-    if not autorizacion.en_rango(ahora):
-        return Resultado.DENEGADO, Motivo.AUTORIZACION_FUERA_DE_VIGENCIA
+    motivo = motivo_rechazo_autorizacion(autorizacion, ahora)
+    if motivo is not None:
+        return Resultado.DENEGADO, motivo
     return Resultado.PERMITIDO, Motivo.AUTORIZADO
+
+
+def motivo_rechazo_autorizacion(autorizacion, ahora):
+    """Reglas 3 y 4: por qué la autorización no sirve en `ahora`, o None si está vigente."""
+    if not autorizacion.activa:
+        return Motivo.AUTORIZACION_INACTIVA
+    if not autorizacion.en_rango(ahora):
+        return Motivo.AUTORIZACION_FUERA_DE_VIGENCIA
+    return None
+
+
+def autorizacion_vigente(autorizacion, ahora):
+    """True si la autorización está activa y dentro de sus fechas en `ahora`."""
+    return motivo_rechazo_autorizacion(autorizacion, ahora) is None

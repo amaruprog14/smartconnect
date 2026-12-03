@@ -88,6 +88,10 @@
     {
       "key": "intento_tomas_id",
       "value": ""
+    },
+    {
+      "key": "credencial_diego_id",
+      "value": ""
     }
   ],
   "item": [
@@ -3399,6 +3403,436 @@
               }
             ],
             "url": "{{base_url}}/api/intentos-acceso/",
+            "description": "Estado esperado: 401. Sin Authorization."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 401\", function () { pm.response.to.have.status(401); });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "11. Consultas de lectura",
+      "description": "GET de trabajadores, autorizaciones y credenciales: solo lectura, con alcance y filtros. POST, PUT, PATCH y DELETE responden 405.",
+      "item": [
+        {
+          "name": "92 - Diego ve sus autorizaciones",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/autorizaciones-acceso/",
+            "description": "Estado esperado: 200. Porton principal, Puerta Casa 1 y Porton de servicio; no la Puerta peatonal. vigente usa las reglas."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Sus 3 autorizaciones y no la peatonal\", function () { var id = Number(pm.collectionVariables.get(\"diego_persona_id\")); var nombres = pm.response.json().filter(function (a) { return a.persona === id; }).map(function (a) { return a.punto_acceso_nombre; }).sort(); pm.expect(nombres).to.eql([\"Porton de servicio\", \"Porton principal\", \"Puerta Casa 1\"]); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "93 - Diego filtra autorizaciones activas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/autorizaciones-acceso/?activa=true",
+            "description": "Estado esperado: 200. activa=true|false, sin distinguir mayúsculas."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Todas activas\", function () { pm.expect(pm.response.json().every(function (a) { return a.activa === true; })).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "94 - Tomas ve su trabajo en TER-001",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_tomas}}"
+              }
+            ],
+            "url": "{{base_url}}/api/trabajadores-terreno/",
+            "description": "Estado esperado: 200. Trabajador sin vivienda: conserje de TER-001."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"0].terreno_nombre = Conjunto Los Aromos\", function () { pm.expect(pm.response.json()[0].terreno_nombre).to.eql(\"Conjunto Los Aromos\"); });",
+                  "pm.test(\"0].funcion = Conserje\", function () { pm.expect(pm.response.json()[0].funcion).to.eql(\"Conserje\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "95 - Ana ve los trabajadores de sus terrenos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/trabajadores-terreno/",
+            "description": "Estado esperado: 200. Los de TER-001 y TER-002, que administra."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "96 - Ana ve las autorizaciones de sus terrenos",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/autorizaciones-acceso/",
+            "description": "Estado esperado: 200. Las de los puntos de TER-001 y TER-002."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "97 - Ana filtra autorizaciones por acceso",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/autorizaciones-acceso/?acceso={{punto_principal_id}}",
+            "description": "Estado esperado: 200. Solo las del Porton principal."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Solo ese acceso\", function () { var id = Number(pm.collectionVariables.get(\"punto_principal_id\")); pm.expect(pm.response.json().every(function (a) { return a.punto_acceso === id; })).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "98 - Rechazar filtro activa invalido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/autorizaciones-acceso/?activa=quizas",
+            "description": "Estado esperado: 400. activa solo acepta true o false."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "99 - Diego ve su credencial (guardar credencial_diego_id)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_diego}}"
+              }
+            ],
+            "url": "{{base_url}}/api/credenciales/",
+            "description": "Estado esperado: 200. Cada persona ve solo sus credenciales."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"0].uid = RFID-0002\", function () { pm.expect(pm.response.json()[0].uid).to.eql(\"RFID-0002\"); });",
+                  "pm.test(\"0].estado = ACTIVA\", function () { pm.expect(pm.response.json()[0].estado).to.eql(\"ACTIVA\"); });",
+                  "if (pm.response.code === 200) pm.collectionVariables.set(\"credencial_diego_id\", pm.response.json()[0].id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "100 - Ana no ve la credencial de Diego",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_ana}}"
+              }
+            ],
+            "url": "{{base_url}}/api/credenciales/{{credencial_diego_id}}/",
+            "description": "Estado esperado: 403. Administrar el terreno no da acceso a las credenciales de otras personas."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 403\", function () { pm.response.to.have.status(403); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "101 - Staff filtra credenciales activas",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/credenciales/?estado=ACTIVA",
+            "description": "Estado esperado: 200. El staff ve todas; estado ACTIVA, SUSPENDIDA o REVOCADA."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 200\", function () { pm.response.to.have.status(200); });",
+                  "pm.test(\"Todas ACTIVA\", function () { pm.expect(pm.response.json().every(function (c) { return c.estado === \"ACTIVA\"; })).to.be.true; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "102 - Rechazar filtro estado invalido",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/credenciales/?estado=PERDIDA",
+            "description": "Estado esperado: 400. estado debe ser ACTIVA, SUSPENDIDA o REVOCADA."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 400\", function () { pm.response.to.have.status(400); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "103 - Rechazar POST en credenciales",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/credenciales/",
+            "description": "Estado esperado: 405. Consulta de solo lectura.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"uid\": \"RFID-9999\",\n  \"persona\": {{diego_persona_id}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 405\", function () { pm.response.to.have.status(405); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "104 - Rechazar DELETE en credenciales",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access}}"
+              }
+            ],
+            "url": "{{base_url}}/api/credenciales/{{credencial_diego_id}}/",
+            "description": "Estado esperado: 405. Consulta de solo lectura: no se elimina nada."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Estado HTTP 405\", function () { pm.response.to.have.status(405); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "105 - Rechazar consulta sin token",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/trabajadores-terreno/",
             "description": "Estado esperado: 401. Sin Authorization."
           },
           "event": [

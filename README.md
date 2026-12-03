@@ -16,7 +16,7 @@ API REST local para SmartConnect (Programación Back End, TI3041). Usa Django 5.
 | **Semillas (Clase 4)** | `manage.py seed_demo`: unos 100 registros por tabla maestra con su historial (sección 3) |
 | Credenciales RFID (modelo) | `Credencial` y los campos RFID de `IntentoAcceso`; el flujo RFID es de la siguiente entrega (sección 10) |
 | ER actualizado | Carpeta [`er/`](er/) y sección 12 |
-| Colección de Apidog | [`apidog/SmartConnect.postman_collection.json`](apidog/SmartConnect.postman_collection.json) (91 peticiones) |
+| Colección de Apidog | [`apidog/SmartConnect.postman_collection.json`](apidog/SmartConnect.postman_collection.json) (105 peticiones) |
 
 | Integrante | Responsabilidades |
 | --- | --- |
@@ -131,7 +131,7 @@ La interfaz web de DRF en el navegador no envía el token, por lo que ahí respo
 3. Revisar las variables importadas: `base_url` debe ser `http://127.0.0.1:8000`. Se usa el servidor local real, no una URL de Mock.
 4. Ejecutar las carpetas en orden. Cada descripción indica el estado esperado (`Estado esperado: 201.`). Los scripts también comprueban los campos clave, como `resultado` y `motivo`.
 
-La colección tiene 91 peticiones:
+La colección tiene 105 peticiones:
 
 | Carpeta | Qué demuestra | Estados |
 | --- | --- | --- |
@@ -145,6 +145,7 @@ La colección tiene 91 peticiones:
 | 8. Limpieza | 409 por datos relacionados, eliminación de lo creado y 404 al consultarlo | 204, 404, 409 |
 | 9. Intentos de acceso | Login de `tomas`; Ana busca los puntos de TER-001 por nombre; Diego PERMITIDO, DENEGADO `SIN_AUTORIZACION` y DENEGADO `ACCESO_INACTIVO`; Tomas (trabajador) PERMITIDO; rechazos sin token, con body vacío, con `persona` o `resultado` en el body, con un acceso inexistente y como staff sin persona | 200, 201, 400, 401, 403, 404 |
 | 10. Historial | Diego ve solo sus intentos; filtrar por la persona de Ana da una lista vacía; Ana filtra por `?resultado=denegado`, por acceso y por fechas; páginas 1 y 2; detalle propio y ajeno (403); PUT y DELETE (405); sin token | 200, 401, 403, 405 |
+| 11. Consultas de lectura | Autorizaciones de Diego (sin la Puerta peatonal) y filtro `?activa=`; trabajo de Tomas; trabajadores y autorizaciones de Ana; filtro por acceso; credencial de Diego y el 403 de Ana al verla; filtros de estado; 400, 405 y 401 | 200, 400, 401, 403, 405 |
 
 Las carpetas 1 a 8 dejan los datos como estaban. Los intentos de la carpeta 9 quedan registrados: el historial solo crece y no se borra.
 
@@ -170,6 +171,23 @@ Si la versión de Apidog no conserva los scripts o las variables al importar, se
 | `GET, POST /api/viviendas/{id}/participaciones/` | Ver o asignar las personas de una vivienda (sección 9) |
 | `POST /api/intentos-acceso/` | Registrar un intento de acceso (sección 10) |
 | `GET /api/intentos-acceso/` y `GET /api/intentos-acceso/{id}/` | Historial (sección 11). Sin PUT, PATCH ni DELETE: 405 |
+| `GET /api/trabajadores-terreno/` y `/api/trabajadores-terreno/{id}/` | Consulta de trabajadores (solo lectura); filtros `?terreno=<id>&persona=<id>` |
+| `GET /api/autorizaciones-acceso/` y `/api/autorizaciones-acceso/{id}/` | Consulta de autorizaciones (solo lectura), con `vigente`; filtros `?persona=`, `?acceso=`, `?terreno=` y `?activa=true\|false` |
+| `GET /api/credenciales/` y `/api/credenciales/{id}/` | Consulta de credenciales (solo lectura); filtro `?estado=ACTIVA\|SUSPENDIDA\|REVOCADA` |
+
+### Consultas de solo lectura
+
+Las tres rutas solo tienen listado y detalle: POST, PUT, PATCH y DELETE responden **405**. Trabajadores, autorizaciones y credenciales se gestionan por ahora desde Django Admin. Los listados no se paginan, igual que los de la entrega 2.
+
+| Ruta | Campos | Quién ve qué |
+| --- | --- | --- |
+| `/api/trabajadores-terreno/` | `id`, `persona`, `persona_nombre`, `terreno`, `terreno_nombre`, `funcion`, `activo` | Staff: todos. Persona: sus propios trabajos y los trabajadores de los terrenos que administra |
+| `/api/autorizaciones-acceso/` | `id`, `persona`, `persona_nombre`, `punto_acceso`, `punto_acceso_nombre`, `terreno`, `activa`, `valida_desde`, `valida_hasta`, `vigente` | Staff: todas. Persona: sus propias autorizaciones y las de los puntos de los terrenos que administra |
+| `/api/credenciales/` | `id`, `uid`, `persona`, `persona_nombre`, `estado` | Staff: todas. Persona: **solo las propias**; administrar un terreno no da acceso a las credenciales de otras personas |
+
+- Una cuenta sin persona vinculada recibe listas vacías. Ver el detalle de un registro fuera del alcance responde **403**.
+- Los filtros se aplican después del alcance (nunca lo amplían). Un valor inválido responde **400** e indica el campo.
+- `vigente` indica si la autorización está activa y dentro de `valida_desde` / `valida_hasta` en el momento de la consulta. Se calcula con `accesos.reglas.autorizacion_vigente`, las mismas reglas 3 y 4 de `decidir_acceso` (sección 10). Que una autorización esté vigente no garantiza que el punto esté activo.
 
 Reglas de datos:
 
@@ -196,6 +214,8 @@ JWT identifica la cuenta. Los permisos deciden qué puede hacer según su víncu
 | Puntos de acceso | Los de los terrenos que administra | Igual que listar | Administrador del terreno | Administrador del terreno | Administrador del terreno |
 | Participaciones | Staff o quien participa en la vivienda | — | Ver sección 9 | — | — |
 | Intentos de acceso | Los propios y los de los terrenos que administra | Igual que listar | Cualquier cuenta con persona | Nadie (405) | Nadie (405) |
+| Trabajadores y autorizaciones | Los propios y los de los terrenos que administra | Igual que listar | Nadie (405) | Nadie (405) | Nadie (405) |
+| Credenciales | Solo las propias | Igual que listar | Nadie (405) | Nadie (405) | Nadie (405) |
 
 - `is_staff` tiene acceso completo a los maestros y a todo el historial.
 - Sin token: **401**. Con token, pero fuera del alcance: **403** con un `detail` que explica el motivo.
@@ -467,12 +487,12 @@ petición → config/urls.py → views.py → config/permissions.py → serializ
 | `config/mixins.py` | Respuesta 409 cuando `PROTECT` impide eliminar, con un mensaje según qué bloquea el borrado |
 | `config/filtros.py` | Lectura de ids en query params |
 | `personas/` | Persona y su cuenta; comandos `cargar_demo` y `seed_demo` |
-| `terrenos/` | Terreno y TrabajadorTerreno |
+| `terrenos/` | Terreno y TrabajadorTerreno (con su consulta de solo lectura) |
 | `viviendas/` | Vivienda, ParticipacionVivienda y la operación `participaciones` |
 | `accesos/models.py` | PuntoAcceso, AutorizacionAcceso, Credencial e IntentoAcceso |
 | `accesos/reglas.py` | `decidir_acceso()`: la regla que usan la API y las semillas |
 | `accesos/historial.py` | Filtros del historial y `HistorialPagination` |
-| `accesos/views.py` | CRUD de puntos e `IntentoAccesoViewSet` (registrar y consultar) |
+| `accesos/views.py` | CRUD de puntos, `IntentoAccesoViewSet` (registrar y consultar) y las consultas de autorizaciones y credenciales |
 | `*/tests.py`, `*/test_*.py` y `config/pruebas.py` | Pruebas automáticas y escenarios comunes |
 
 ## 14. Pruebas automáticas
@@ -484,9 +504,9 @@ En otra terminal, desde la carpeta de `manage.py`:
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-Los 87 tests usan una BD de prueba separada y cubren:
+Los 97 tests usan una BD de prueba separada y cubren:
 
-- La colección de Apidog completa: 91 peticiones, en orden y con login JWT real sobre `cargar_demo`, comprobando también `resultado` y `motivo`. Cada rechazo se comprueba sin cambios en la BD; los maestros quedan como estaban y el historial solo crece.
+- La colección de Apidog completa: 105 peticiones, en orden y con login JWT real sobre `cargar_demo`, comprobando también `resultado` y `motivo`. Cada rechazo se comprueba sin cambios en la BD; los maestros quedan como estaban y el historial solo crece.
 - Login, renovación, 401, 403 por alcance y las reglas de la entrega 2.
 - `decidir_acceso()`, regla por regla y en su orden.
 - `POST /api/intentos-acceso/`, comprobando lo guardado o que no se guardó nada:
@@ -502,6 +522,7 @@ Los 87 tests usan una BD de prueba separada y cubren:
   - 403 en el detalle ajeno, 401 y 405.
 - El 409 al borrar personas o puntos con historial, y el admin de intentos de solo lectura.
 - `cargar_demo` y `seed_demo`: volumen (~100 por tabla maestra), segunda ejecución sin cambios (credenciales incluidas), relaciones válidas, cada intento sembrado coherente con `decidir_acceso()` y los números de la demo sin cambios (300 intentos, 46 de Ana y 31 de Diego).
+- Consultas de solo lectura: alcance de Diego, Tomas, Ana, staff y una cuenta sin persona; Ana recibe 403 al ver la credencial de Diego; `vigente` coincide con `decidir_acceso`; filtros, 400, 401 y 405.
 - Credenciales: 400 si el POST trae `credencial` o `uid_recibido` (u otro campo RFID) y 409 al borrar una persona con credenciales.
 
 ## 15. Checklist
@@ -530,7 +551,7 @@ Los 87 tests usan una BD de prueba separada y cubren:
 
 - **Flujo RFID:** el modelo `Credencial` y los campos ya existen. Falta el endpoint del lector, que recibirá el uid, buscará la credencial (una `SUSPENDIDA` o `REVOCADA` se denegaría) y registrará el intento con `medio` RFID. Un uid desconocido se guardaría con `persona` y `credencial` en `null`.
 - **Estado del dispositivo:** recibir la confirmación del dispositivo físico (`estado_dispositivo`, `contexto_proximidad`) para distinguir "autorizado" de "abrió de verdad".
-- **CRUD de autorizaciones por API:** hoy se gestionan desde Django Admin. Falta definir quién las administra: el staff, el administrador del terreno o el `PROPIETARIO_ADMIN`, para la puerta de su vivienda.
+- **CRUD de autorizaciones por API:** hoy se gestionan desde Django Admin y por API solo se consultan. Falta definir quién las administra: el staff, el administrador del terreno o el `PROPIETARIO_ADMIN`, para la puerta de su vivienda.
 - Permitir que el propietario administrador cambie el rol o desactive una participación desde la API.
 - Revisar el `CASCADE` de Persona sobre participaciones, trabajos y autorizaciones: con historial, puede convenir desactivar personas en vez de eliminarlas.
 - Evaluar si un recurso fuera del alcance debe responder 404 en vez de 403, para no revelar qué `id` existen.
@@ -552,6 +573,7 @@ Trabajamos con una rama por tarea y commits pequeños en español. Cada rama ent
   3. `feature/semillas`: escenarios en `cargar_demo` y el comando `seed_demo`.
   4. `docs/clase4`: colección de Apidog, ER y README.
   5. `feature/credenciales` (sale de `docs/clase4`): modelo `Credencial` y campos RFID de `IntentoAcceso`, credenciales en las semillas, ER y README.
+- `feature/consultas-lectura` (sale de `main`): consultas de solo lectura de trabajadores, autorizaciones y credenciales.
 
 No se suben `.venv`, `db.sqlite3`, `docs/`, contraseñas reales ni `__pycache__`.
 

@@ -4,16 +4,21 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.mixins import ListModelMixin, RetrieveModelMixin
-from rest_framework.viewsets import GenericViewSet, ModelViewSet
+from rest_framework.viewsets import GenericViewSet, ModelViewSet, ReadOnlyModelViewSet
+from config.filtros import booleano_param, entero_param, opcion_param
 from config.mixins import EliminacionProtegidaMixin
 from config.permissions import (
-    IntentoAccesoPermission, PuntoAccesoPermission, exigir_administracion_terreno, filtrar_intentos,
+    AutorizacionAccesoPermission, CredencialPermission, IntentoAccesoPermission, PuntoAccesoPermission,
+    exigir_administracion_terreno, filtrar_autorizaciones, filtrar_credenciales, filtrar_intentos,
     filtrar_puntos_acceso,
 )
 from .historial import HistorialPagination, filtrar_historial
-from .models import IntentoAcceso, PuntoAcceso
+from .models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
 from .reglas import decidir_acceso
-from .serializers import IntentoAccesoSerializer, PuntoAccesoSerializer, SolicitudIntentoSerializer
+from .serializers import (
+    AutorizacionAccesoSerializer, CredencialSerializer, IntentoAccesoSerializer, PuntoAccesoSerializer,
+    SolicitudIntentoSerializer,
+)
 
 # Campos que decide el servidor: si el cliente los envía, se rechaza el intento. Los del flujo
 # RFID (credencial, uid_recibido, estado_dispositivo, contexto_proximidad) llegarán desde el
@@ -101,3 +106,63 @@ class IntentoAccesoViewSet(ListModelMixin, RetrieveModelMixin, GenericViewSet):
             resultado=resultado, motivo=motivo,
         )
         return Response(self.get_serializer(intento).data, status=status.HTTP_201_CREATED)
+
+
+class AutorizacionAccesoViewSet(ReadOnlyModelViewSet):
+    """Consulta de autorizaciones (solo lectura): las propias y las de los puntos de los terrenos que administra.
+
+    Filtros: ?persona=<id>, ?acceso=<id>, ?terreno=<id> y ?activa=true|false, después del alcance.
+    vigente se calcula con accesos.reglas.autorizacion_vigente en el momento de la consulta.
+    """
+    queryset = AutorizacionAcceso.objects.select_related('persona', 'punto_acceso').order_by('id')
+    serializer_class = AutorizacionAccesoSerializer
+    permission_classes = [IsAuthenticated, AutorizacionAccesoPermission]
+
+    def get_serializer_context(self):
+        # Una sola hora para toda la respuesta: todas las filas se evalúan en el mismo instante.
+        return {**super().get_serializer_context(), 'ahora': timezone.now()}
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != 'list':
+            return queryset
+        queryset = filtrar_autorizaciones(queryset, self.request.user)
+        params, errores = self.request.query_params, {}
+        persona = entero_param(params, 'persona', errores)
+        acceso = entero_param(params, 'acceso', errores)
+        terreno = entero_param(params, 'terreno', errores)
+        activa = booleano_param(params, 'activa', errores)
+        if errores:
+            raise ValidationError(errores)
+        if persona is not None:
+            queryset = queryset.filter(persona_id=persona)
+        if acceso is not None:
+            queryset = queryset.filter(punto_acceso_id=acceso)
+        if terreno is not None:
+            queryset = queryset.filter(punto_acceso__terreno_id=terreno)
+        if activa is not None:
+            queryset = queryset.filter(activa=activa)
+        return queryset
+
+
+class CredencialViewSet(ReadOnlyModelViewSet):
+    """Consulta de credenciales (solo lectura): solo las propias; el staff ve todas.
+
+    Administrar un terreno no da acceso a las credenciales de otras personas. Filtro: ?estado=.
+    """
+    queryset = Credencial.objects.select_related('persona').order_by('id')
+    serializer_class = CredencialSerializer
+    permission_classes = [IsAuthenticated, CredencialPermission]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if self.action != 'list':
+            return queryset
+        queryset = filtrar_credenciales(queryset, self.request.user)
+        errores = {}
+        estado = opcion_param(self.request.query_params, 'estado', Credencial.Estado.values, errores)
+        if errores:
+            raise ValidationError(errores)
+        if estado is not None:
+            queryset = queryset.filter(estado=estado)
+        return queryset
