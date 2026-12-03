@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.db import transaction
-from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
 from accesos.reglas import decidir_acceso
 from personas.models import Persona
 from terrenos.models import Terreno, TrabajadorTerreno
@@ -44,6 +44,10 @@ class Command(BaseCommand):
         sofia = self.persona('PER-005', 'Sofia', 'Vidal', 'sofia@example.com', self.cuenta('sofia'))
         # Trabajador sin vivienda: entra por su autorización, no por una participación.
         tomas = self.persona('PER-006', 'Tomas', 'Muñoz', 'tomas@example.com', self.cuenta('tomas'))
+        # Una credencial RFID activa por persona de la demo: RFID-0001 es de PER-001, y así sucesivamente.
+        # El flujo RFID es de la siguiente entrega: hoy no participan en los intentos.
+        for numero, persona in enumerate([ana, diego, carla, pedro, sofia, tomas], start=1):
+            Credencial.objects.get_or_create(uid=f'RFID-{numero:04d}', defaults={'persona': persona})
 
         # Ana administra dos terrenos; Diego, uno.
         terrenos = {}

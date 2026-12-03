@@ -6,8 +6,8 @@ relaciones: participaciones, trabajadores, autorizaciones e intentos.
 
 Todo es determinista e idempotente:
 - random.Random con semilla fija: cada ejecución genera exactamente lo mismo.
-- Códigos estables (PER-S001, TER-S001...) y update_or_create sobre claves
-  naturales: una segunda ejecución no cambia ningún conteo.
+- Códigos estables (PER-S001, TER-S001, RFID-0001...) y update_or_create o
+  get_or_create sobre claves naturales: una segunda ejecución no cambia ningún conteo.
 - Los intentos tienen fechas fijas entre el 1 de octubre y el 30 de noviembre
   de 2026 (hora de Chile) y su resultado sale de decidir_acceso(), la misma
   regla que usa la API.
@@ -21,7 +21,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
-from accesos.models import AutorizacionAcceso, IntentoAcceso, PuntoAcceso
+from accesos.models import AutorizacionAcceso, Credencial, IntentoAcceso, PuntoAcceso
 from accesos.reglas import decidir_acceso
 from personas.models import Persona
 from terrenos.models import Terreno, TrabajadorTerreno
@@ -45,6 +45,10 @@ N_PUERTAS = 8
 N_TRABAJADORES = 30
 N_INTENTOS_DEMO = 30  # Diego y Tomas en TER-001: historial de Ana y de Diego con varias páginas.
 N_INTENTOS = 254
+# Credenciales de las personas sembradas, sin usar el generador aleatorio (así los demás datos no
+# cambian): RFID-0007 en adelante, según el número de PER-Sxxx. Sin credencial una de cada 20;
+# suspendidas una de cada 15 y revocadas una de cada 23.
+DESFASE_RFID = 6
 
 NOMBRES = [
     'Agustina', 'Benjamín', 'Camila', 'Catalina', 'Constanza', 'Cristóbal', 'Daniela', 'Felipe', 'Fernanda',
@@ -71,7 +75,8 @@ PUNTO_COMUN = 'Porton principal'
 MODELOS = [
     ('Usuarios', get_user_model()), ('Personas', Persona), ('Terrenos', Terreno), ('Viviendas', Vivienda),
     ('Participaciones', ParticipacionVivienda), ('Puntos de acceso', PuntoAcceso),
-    ('Trabajadores', TrabajadorTerreno), ('Autorizaciones', AutorizacionAcceso), ('Intentos', IntentoAcceso),
+    ('Trabajadores', TrabajadorTerreno), ('Autorizaciones', AutorizacionAcceso), ('Credenciales', Credencial),
+    ('Intentos', IntentoAcceso),
 ]
 
 
@@ -81,6 +86,17 @@ def sin_tildes(texto):
 
 def conteos():
     return {nombre: modelo.objects.count() for nombre, modelo in MODELOS}
+
+
+def estado_credencial(numero):
+    """Estado de la credencial de PER-S{numero}, o None si esa persona no tiene credencial."""
+    if numero % 20 == 0:
+        return None
+    if numero % 15 == 0:
+        return Credencial.Estado.SUSPENDIDA
+    if numero % 23 == 0:
+        return Credencial.Estado.REVOCADA
+    return Credencial.Estado.ACTIVA
 
 
 def generar_plan():
@@ -189,6 +205,13 @@ class Command(BaseCommand):
                 codigo=datos['codigo'],
                 defaults={k: datos[k] for k in ('nombres', 'apellidos', 'email')},
             )
+
+        for numero in range(1, N_PERSONAS + 1):
+            estado = estado_credencial(numero)
+            if estado is not None:
+                Credencial.objects.get_or_create(uid=f'RFID-{numero + DESFASE_RFID:04d}', defaults={
+                    'persona': personas[f'PER-S{numero:03d}'], 'estado': estado,
+                })
 
         terrenos = {t.codigo: t for t in Terreno.objects.filter(codigo='TER-001')}
         for datos in plan['terrenos']:
