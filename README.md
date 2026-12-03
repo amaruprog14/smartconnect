@@ -14,6 +14,7 @@ API REST local para SmartConnect (Programación Back End, TI3041). Usa Django 5.
 | **Control de accesos (Clase 4)** | `POST /api/intentos-acceso/`: registra un intento y decide si se permite (sección 10) |
 | **Historial (Clase 4)** | `GET /api/intentos-acceso/` con alcance, filtros, orden y paginación (sección 11) |
 | **Semillas (Clase 4)** | `manage.py seed_demo`: unos 100 registros por tabla maestra con su historial (sección 3) |
+| Credenciales RFID (modelo) | `Credencial` y los campos RFID de `IntentoAcceso`; el flujo RFID es de la siguiente entrega (sección 10) |
 | ER actualizado | Carpeta [`er/`](er/) y sección 12 |
 | Colección de Apidog | [`apidog/SmartConnect.postman_collection.json`](apidog/SmartConnect.postman_collection.json) (91 peticiones) |
 
@@ -56,17 +57,18 @@ Se usa directamente el Python del entorno, así que no hace falta activar `.venv
 
 | Comando | Qué carga |
 | --- | --- |
-| `manage.py cargar_demo` | Las cuentas de la sección 4 y los escenarios base: 6 personas, 3 terrenos, 3 viviendas, 5 puntos de acceso, 1 trabajador, 4 autorizaciones y un historial base de 16 intentos con fechas fijas. Basta para los tests y para la colección |
+| `manage.py cargar_demo` | Las cuentas de la sección 4 y los escenarios base: 6 personas, 3 terrenos, 3 viviendas, 5 puntos de acceso, 1 trabajador, 4 autorizaciones, 6 credenciales (RFID-0001 a RFID-0006) y un historial base de 16 intentos con fechas fijas. Basta para los tests y para la colección |
 | `manage.py seed_demo` | Ejecuta `cargar_demo` y agrega datos ficticios masivos hasta unos 100 registros por tabla maestra |
 
 Conteos después de `seed_demo` (iguales en la primera y en la segunda ejecución):
 
-| Usuarios | Personas | Terrenos | Viviendas | Participaciones | Puntos de acceso | Trabajadores | Autorizaciones | Intentos |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 5 | 100 | 95 | 100 | 179 | 105 | 31 | 222 | 300 |
+| Usuarios | Personas | Terrenos | Viviendas | Participaciones | Puntos de acceso | Trabajadores | Autorizaciones | Credenciales | Intentos |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 5 | 100 | 95 | 100 | 179 | 105 | 31 | 222 | 96 | 300 |
 
 - **Datos ficticios reconocibles:** nombres y apellidos chilenos comunes combinados, emails `@example.com`, direcciones "Pasaje Ficticio" y códigos estables (`PER-S001`…, `TER-S001`…).
 - **Relaciones válidas:** cada terreno tiene administrador y un portón común. Cada vivienda está en su terreno, con un `PROPIETARIO_ADMIN` y de 0 a 2 personas más, y las puertas de vivienda están en el terreno de su vivienda. Las autorizaciones son de residentes (portón de su terreno y puerta de su vivienda) y de trabajadores (portón de su terreno). Algunas están inactivas, vencieron el 31 de octubre o empiezan el 15 de noviembre.
+- **Credenciales:** casi una por persona, con uid estable (`RFID-0001`…): 87 activas, 5 suspendidas y 4 revocadas. Se crean con `get_or_create` y sin usar el generador aleatorio, así que no cambian los demás datos ni sus ids. Todavía no participan en los intentos (sección 10).
 - **Historial coherente:** los intentos tienen fechas fijas entre el 1 de octubre y el 30 de noviembre de 2026 (hora de Chile). Su resultado se calcula con `decidir_acceso()`, la misma regla que usa la API. Ana ve más de 25 intentos de sus terrenos y Diego tiene más de 10 propios, así que ambos historiales tienen varias páginas.
 - **Idempotente:** usa `random.Random` con semilla fija y `update_or_create` sobre claves estables, así que repetirlo no cambia ningún conteo. Al final imprime una tabla de conteos y los casos de prueba con los `id` reales de los puntos de TER-001.
 - **Volver a cero:** `flush` borra todos los datos (también las cuentas) y `seed_demo` los vuelve a crear:
@@ -174,7 +176,7 @@ Reglas de datos:
 - `Persona.codigo` y `Persona.email` son únicos. El identificador de la vivienda es único dentro de su terreno.
 - Si un punto de acceso tiene vivienda, debe ser del mismo terreno (400). No se puede mover a otro terreno una vivienda con puntos (400).
 - `PROTECT` impide eliminar varios registros y responde **409** con un mensaje que explica el motivo:
-  - una persona que administra terrenos o que tiene intentos en el historial;
+  - una persona que administra terrenos, que tiene intentos en el historial o que tiene credenciales;
   - un terreno con viviendas, puntos o trabajadores;
   - una vivienda con puntos o participaciones;
   - un punto con intentos: se desactiva con `activo=false` en vez de borrarlo.
@@ -240,6 +242,8 @@ Content-Type: application/json
   "terreno": 1,
   "persona": 2,
   "persona_nombre": "Diego Soto",
+  "medio": "APP",
+  "credencial": null,
   "fecha_hora": "2026-12-02T21:30:00.123456-03:00",
   "resultado": "PERMITIDO",
   "motivo": "AUTORIZADO"
@@ -248,8 +252,8 @@ Content-Type: application/json
 
 | Respuesta | Cuándo | ¿Se guarda? |
 | --- | --- | --- |
-| **201** | La petición es válida, **también si el resultado es DENEGADO**: el intento queda en el historial | Sí: la persona de la cuenta, el punto, el medio `APP`, la fecha y hora del servidor, el resultado y el motivo |
-| **400** | Falta `acceso` o no es un entero; el body no es un objeto JSON; o el body trae `persona`, `resultado`, `motivo`, `fecha_hora` o `medio` ("Estos campos los calcula el servidor") | No |
+| **201** | La petición es válida, **también si el resultado es DENEGADO**: el intento queda en el historial | Sí: la persona de la cuenta, el punto, el medio `APP`, la fecha y hora del servidor, el resultado y el motivo. `credencial` y los campos RFID quedan en `null` |
+| **400** | Falta `acceso` o no es un entero; el body no es un objeto JSON; o el body trae `persona`, `resultado`, `motivo`, `fecha_hora`, `medio`, `credencial`, `uid_recibido`, `estado_dispositivo` o `contexto_proximidad` ("Estos campos los calcula el servidor") | No |
 | **401** | Sin token o con un token inválido o vencido | No |
 | **403** | La cuenta no está vinculada a una persona (incluido un staff sin persona) | No |
 | **404** | El punto de acceso no existe | No |
@@ -266,7 +270,13 @@ La decisión la toma `decidir_acceso(persona, punto, ahora)` en `accesos/reglas.
 
 Vivir en una vivienda o trabajar en un terreno no basta para abrir: lo que cuenta es la autorización del punto. Por eso Tomas (trabajador sin vivienda) entra por el Porton principal y Diego (residente) no entra por la Puerta peatonal.
 
-**Un PERMITIDO es una apertura simulada:** registra que las reglas autorizan el acceso, pero no confirma que un dispositivo físico haya abierto la puerta. El estado del dispositivo está previsto para una entrega futura.
+**Un PERMITIDO es una apertura simulada:** registra que las reglas autorizan el acceso, pero no confirma que un dispositivo físico haya abierto la puerta.
+
+**Flujo RFID (siguiente entrega).** El modelo ya está listo:
+- `Credencial` guarda el uid de la tarjeta, su persona y su estado (`ACTIVA`, `SUSPENDIDA` o `REVOCADA`).
+- `IntentoAcceso` tiene `medio` (`APP` o `RFID`), `credencial`, `uid_recibido`, `estado_dispositivo` y `contexto_proximidad`, todos opcionales.
+
+Lo que falta es el endpoint del lector: recibirá el uid y el estado del dispositivo, buscará la credencial y registrará el intento con `medio` RFID. Por ahora la API solo registra intentos por `APP`, con esos campos en `null`, y rechaza con 400 que la app los envíe.
 
 ## 11. Historial: `GET /api/intentos-acceso/`
 
@@ -304,9 +314,8 @@ Ejemplo combinado: `/api/intentos-acceso/?terreno=1&resultado=denegado&fecha_des
 ## 12. Diagrama ER
 
 El diagrama completo está en [`er/`](er/): [PNG](er/diagrama_er_v1.png), [SVG ampliable](er/diagrama_er_v1.svg), la fuente [DOT](er/diagrama_er_v1.dot) y el [archivo de draw.io](er/SmartConnect_ER_v1.drawio) con dos pestañas, **ER v1 completo** y **BD inicial implementada**.
-- En azul están las tablas implementadas.
-- CREDENCIAL sigue prevista: va en gris y con sus relaciones punteadas.
-- Los atributos de INTENTO_ACCESO que siguen previstos aparecen en gris, marcados con "(previsto)".
+- Todas las tablas del diagrama están implementadas y van en azul, incluida CREDENCIAL.
+- Los campos RFID de INTENTO_ACCESO (`credencial_id`, `uid_recibido`, `estado_dispositivo` y `contexto_proximidad`) existen y quedan en `null` en los intentos por APP.
 
 ![Diagrama ER](er/diagrama_er_v1.png)
 
@@ -317,9 +326,10 @@ Notación pata de gallo: `||` exactamente uno, `|o` cero o uno y `o<` cero o var
 **Control de accesos.**
 - `TRABAJADOR_TERRENO` vincula a quien trabaja en un terreno sin vivir en él.
 - `AUTORIZACION_ACCESO` indica quién puede usar qué punto, y desde y hasta cuándo.
-- `INTENTO_ACCESO` es el historial. Usa `PROTECT` hacia la persona y el punto, para que borrar uno de ellos no borre los intentos. `persona_id` admite `null`, reservado para credenciales desconocidas en entregas futuras.
+- `INTENTO_ACCESO` es el historial. Usa `PROTECT` hacia la persona y el punto, para que borrar uno de ellos no borre los intentos. `persona_id` admite `null`, reservado para un uid RFID desconocido.
+- `CREDENCIAL` es la tarjeta RFID de una persona. Usa `PROTECT` hacia la persona, y el intento la referencia con `PROTECT` y `null`.
 
-Tablas implementadas:
+Modelo de datos:
 
 ```mermaid
 erDiagram
@@ -336,6 +346,8 @@ erDiagram
     PUNTO_ACCESO ||--o{ AUTORIZACION_ACCESO : habilita
     PUNTO_ACCESO ||--o{ INTENTO_ACCESO : registra
     PERSONA |o--o{ INTENTO_ACCESO : identificada
+    PERSONA ||--o{ CREDENCIAL : posee
+    CREDENCIAL |o--o{ INTENTO_ACCESO : utilizada
 
     USUARIO {
         int id PK
@@ -395,38 +407,6 @@ erDiagram
         datetime valida_desde "null"
         datetime valida_hasta "null"
     }
-    INTENTO_ACCESO {
-        int id PK
-        int punto_acceso_id FK
-        int persona_id FK "null"
-        string medio
-        datetime fecha_hora
-        string resultado
-        string motivo
-    }
-```
-
-<details>
-<summary>Diagrama completo previsto (con CREDENCIAL)</summary>
-
-```mermaid
-erDiagram
-    USUARIO |o--o| PERSONA : identifica
-    PERSONA ||--o{ TERRENO : administra
-    TERRENO ||--o{ VIVIENDA : contiene
-    PERSONA ||--o{ PARTICIPACION_VIVIENDA : participa
-    VIVIENDA ||--o{ PARTICIPACION_VIVIENDA : tiene
-    PERSONA ||--o{ TRABAJADOR_TERRENO : trabaja
-    TERRENO ||--o{ TRABAJADOR_TERRENO : emplea
-    PERSONA ||..o{ CREDENCIAL : posee
-    TERRENO ||--o{ PUNTO_ACCESO : contiene
-    VIVIENDA |o--o{ PUNTO_ACCESO : vincula_opcionalmente
-    PERSONA ||--o{ AUTORIZACION_ACCESO : recibe
-    PUNTO_ACCESO ||--o{ AUTORIZACION_ACCESO : habilita
-    PUNTO_ACCESO ||--o{ INTENTO_ACCESO : registra
-    PERSONA |o--o{ INTENTO_ACCESO : identificada
-    CREDENCIAL |o..o{ INTENTO_ACCESO : utilizada
-
     CREDENCIAL {
         int id PK
         string uid UK
@@ -441,16 +421,12 @@ erDiagram
         datetime fecha_hora
         string resultado
         string motivo
-        int credencial_id FK "null (previsto)"
-        string uid_recibido "null (previsto)"
-        string estado_dispositivo "previsto"
-        string contexto_proximidad "previsto"
+        int credencial_id FK "null"
+        string uid_recibido "null"
+        string estado_dispositivo "null"
+        string contexto_proximidad "null"
     }
 ```
-
-Las demás tablas son iguales a las implementadas.
-
-</details>
 
 | Relación | Cardinalidad | Justificación |
 | --- | --- | --- |
@@ -464,7 +440,8 @@ Las demás tablas son iguales a las implementadas.
 | Persona autorizada en PuntoAcceso | M:N mediante AutorizacionAcceso | Una autorización por persona y punto, con vigencia opcional |
 | PuntoAcceso registra IntentoAcceso | PuntoAcceso 0..N intentos; Intento exactamente 1 punto | Todo intento ocurre en un punto |
 | Persona identificada en IntentoAcceso | Persona 0..N intentos; Intento 0..1 persona | `null` queda para credenciales desconocidas |
-| Prevista | Credencial (RFID) y sus relaciones | Se implementará en una entrega futura |
+| Persona posee Credencial | Persona 0..N credenciales; Credencial exactamente 1 persona | Una persona puede tener varias tarjetas (por ejemplo, una nueva tras perder otra) |
+| Credencial utilizada en IntentoAcceso | Credencial 0..N intentos; Intento 0..1 credencial | Los intentos por APP no usan credencial |
 
 Para regenerar las imágenes desde el DOT se necesita Graphviz (`dot`):
 
@@ -492,7 +469,7 @@ petición → config/urls.py → views.py → config/permissions.py → serializ
 | `personas/` | Persona y su cuenta; comandos `cargar_demo` y `seed_demo` |
 | `terrenos/` | Terreno y TrabajadorTerreno |
 | `viviendas/` | Vivienda, ParticipacionVivienda y la operación `participaciones` |
-| `accesos/models.py` | PuntoAcceso, AutorizacionAcceso e IntentoAcceso |
+| `accesos/models.py` | PuntoAcceso, AutorizacionAcceso, Credencial e IntentoAcceso |
 | `accesos/reglas.py` | `decidir_acceso()`: la regla que usan la API y las semillas |
 | `accesos/historial.py` | Filtros del historial y `HistorialPagination` |
 | `accesos/views.py` | CRUD de puntos e `IntentoAccesoViewSet` (registrar y consultar) |
@@ -507,7 +484,7 @@ En otra terminal, desde la carpeta de `manage.py`:
 .\.venv\Scripts\python.exe manage.py test
 ```
 
-Los 84 tests usan una BD de prueba separada y cubren:
+Los 87 tests usan una BD de prueba separada y cubren:
 
 - La colección de Apidog completa: 91 peticiones, en orden y con login JWT real sobre `cargar_demo`, comprobando también `resultado` y `motivo`. Cada rechazo se comprueba sin cambios en la BD; los maestros quedan como estaban y el historial solo crece.
 - Login, renovación, 401, 403 por alcance y las reglas de la entrega 2.
@@ -524,7 +501,8 @@ Los 84 tests usan una BD de prueba separada y cubren:
   - orden con desempate y páginas de 10;
   - 403 en el detalle ajeno, 401 y 405.
 - El 409 al borrar personas o puntos con historial, y el admin de intentos de solo lectura.
-- `cargar_demo` y `seed_demo`: volumen (~100 por tabla maestra), segunda ejecución sin cambios, relaciones válidas y cada intento sembrado coherente con `decidir_acceso()`.
+- `cargar_demo` y `seed_demo`: volumen (~100 por tabla maestra), segunda ejecución sin cambios (credenciales incluidas), relaciones válidas, cada intento sembrado coherente con `decidir_acceso()` y los números de la demo sin cambios (300 intentos, 46 de Ana y 31 de Diego).
+- Credenciales: 400 si el POST trae `credencial` o `uid_recibido` (u otro campo RFID) y 409 al borrar una persona con credenciales.
 
 ## 15. Checklist
 
@@ -538,6 +516,7 @@ Los 84 tests usan una BD de prueba separada y cubren:
 - [x] El historial no se pierde: `PROTECT` y admin de solo lectura.
 - [x] Colección de Apidog con intentos e historial, que comprueba resultado y motivo y no guarda tokens.
 - [x] ER actualizado (DOT, draw.io, PNG y SVG) y README.
+- [x] CREDENCIAL y los campos RFID de INTENTO_ACCESO implementados en el modelo, sin cambiar la API ni los datos de la demo.
 - [x] Pruebas automáticas (`manage.py test`) en verde.
 - [ ] Ejecutar en Apidog las carpetas 9 y 10 sobre `seed_demo` y guardar capturas reales.
 - [ ] Demostrar la persistencia del historial reiniciando `runserver`.
@@ -549,7 +528,7 @@ Los 84 tests usan una BD de prueba separada y cubren:
 
 ## 16. Observaciones para la siguiente entrega
 
-- **Credenciales RFID:** implementar CREDENCIAL (uid, estado) y registrar intentos con `medio` RFID, `credencial_id` y `uid_recibido`. Un uid desconocido se guardaría con `persona` en `null`.
+- **Flujo RFID:** el modelo `Credencial` y los campos ya existen. Falta el endpoint del lector, que recibirá el uid, buscará la credencial (una `SUSPENDIDA` o `REVOCADA` se denegaría) y registrará el intento con `medio` RFID. Un uid desconocido se guardaría con `persona` y `credencial` en `null`.
 - **Estado del dispositivo:** recibir la confirmación del dispositivo físico (`estado_dispositivo`, `contexto_proximidad`) para distinguir "autorizado" de "abrió de verdad".
 - **CRUD de autorizaciones por API:** hoy se gestionan desde Django Admin. Falta definir quién las administra: el staff, el administrador del terreno o el `PROPIETARIO_ADMIN`, para la puerta de su vivienda.
 - Permitir que el propietario administrador cambie el rol o desactive una participación desde la API.
@@ -572,6 +551,7 @@ Trabajamos con una rama por tarea y commits pequeños en español. Cada rama ent
   2. `feature/historial`: consulta del historial con alcance, filtros, orden y paginación.
   3. `feature/semillas`: escenarios en `cargar_demo` y el comando `seed_demo`.
   4. `docs/clase4`: colección de Apidog, ER y README.
+  5. `feature/credenciales` (sale de `docs/clase4`): modelo `Credencial` y campos RFID de `IntentoAcceso`, credenciales en las semillas, ER y README.
 
 No se suben `.venv`, `db.sqlite3`, `docs/`, contraseñas reales ni `__pycache__`.
 
