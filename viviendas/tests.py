@@ -75,9 +75,10 @@ class ViviendasCrudTests(APITestCase):
         self.assertEqual(ids(cliente(e.u_staff).get(f'/api/viviendas/?terreno={e.t3.pk}')), [e.v3.pk])
 
     def test_filtro_terreno_invalido_responde_400(self):
-        response = self.ana.get('/api/viviendas/?terreno=abc')
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('terreno', response.data)
+        for valor in ('abc', '', '%C2%B2', '99999999999'):
+            response = self.ana.get(f'/api/viviendas/?terreno={valor}')
+            self.assertEqual(response.status_code, 400, valor)
+            self.assertIn('terreno', response.data)
 
     def test_vivienda_ajena_responde_403_sin_cambios(self):
         diego = cliente(self.e.u_diego)
